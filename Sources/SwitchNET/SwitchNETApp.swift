@@ -38,7 +38,7 @@ final class MenuBarController: NSObject, NSApplicationDelegate {
             button.action = #selector(togglePopover)
         }
         popover.behavior = .transient
-        popover.contentViewController = NSHostingController(rootView: MonitorView(
+        popover.contentViewController = NSHostingController(rootView: QuickLookPopover(
             model: model, settings: { [weak self] in self?.showSettings() },
             history: { [weak self] in self?.showHistory() }
         ))
@@ -76,7 +76,11 @@ final class MenuBarController: NSObject, NSApplicationDelegate {
     }
 
     private func showSettings() {
-        if settings == nil { settings = window("SwitchNET Settings", SettingsView(model: model)) }
+        if settings == nil {
+            settings = window("SwitchNET Settings", SettingsView(model: model, showHistory: { [weak self] in
+                self?.showHistory()
+            }))
+        }
         show(settings)
     }
 
@@ -98,141 +102,6 @@ final class MenuBarController: NSObject, NSApplicationDelegate {
         popover.performClose(nil)
         NSApp.activate(ignoringOtherApps: true)
         window?.makeKeyAndOrderFront(nil)
-    }
-}
-
-private struct MonitorView: View {
-    let model: NetworkMonitor
-    let settings: () -> Void
-    let history: () -> Void
-
-    private var networkName: String {
-        switch model.link.state {
-        case .unavailable: "Wi-Fi unavailable"
-        case .disabled: "Wi-Fi is off"
-        case .disconnected: "Disconnected"
-        case .connected: model.link.network?.name ?? "Wi-Fi connected"
-        }
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Label(model.mock ? "Simulation" : "Monitor Only", systemImage: model.stateIcon)
-                    .font(.subheadline)
-                Spacer()
-                Button(model.scanning ? "Scanning…" : "Scan Now", action: model.scanNow)
-                    .disabled(model.scanning || model.sleeping || !model.authorized || model.link.state == .disabled)
-            }
-            GroupBox {
-                VStack(alignment: .leading, spacing: 7) {
-                    HStack {
-                        Text(networkName).font(.headline)
-                        Spacer()
-                        Text(model.link.signal.rssi.map { "\($0) dBm" } ?? "—").monospacedDigit()
-                    }
-                    if let rssi = model.link.signal.rssi {
-                        Gauge(value: Double(min(-35, max(-95, rssi))), in: -95 ... -35) {
-                            Text("Signal strength")
-                        }
-                        .gaugeStyle(.linearCapacity)
-                        .accessibilityValue("\(rssi) dBm")
-                    }
-                    Text(linkDetails).font(.caption).foregroundStyle(.secondary)
-                    Text(model.path).font(.caption).foregroundStyle(.secondary)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            if !model.authorized {
-                Text("Allow Location Services to identify Wi-Fi networks on this Mac.")
-                    .font(.callout)
-                Button(model.authorization == .notDetermined ? "Allow Wi-Fi Identification" : "Open Location Settings",
-                       action: model.requestLocation)
-            }
-            Text("Nearby Saved Networks").font(.headline)
-            if model.known.isEmpty {
-                Text(model.scanError ?? "No saved alternatives to display.").foregroundStyle(.secondary)
-            } else {
-                ScrollView {
-                    VStack(alignment: .leading) {
-                        ForEach(model.known, id: \.network) { item in
-                            HStack {
-                                Text(item.network.name)
-                                Spacer()
-                                Text(item.signal.rssi.map { "\($0) dBm" } ?? "—").monospacedDigit()
-                            }
-                        }
-                    }
-                }
-                .frame(height: min(96, CGFloat(model.known.count) * 23))
-            }
-            Divider()
-            Text(model.decision.explanation).font(.callout)
-            HStack {
-                Button("Settings…", action: settings)
-                Button("History…", action: history)
-                Spacer()
-                Button("Quit") { NSApp.terminate(nil) }
-            }
-        }
-        .padding(16)
-        .frame(width: 345)
-    }
-
-    private var linkDetails: String {
-        [model.link.signal.band, model.link.signal.channel.map { "Channel \($0)" },
-         model.link.rate.map { "\(Int($0)) Mbps" }].compactMap { $0 }.joined(separator: "  ·  ")
-    }
-}
-
-private struct SettingsView: View {
-    @Bindable var model: NetworkMonitor
-
-    var body: some View {
-        TabView {
-            Form {
-                LabeledContent("Mode", value: "Monitor Only")
-                Picker("Menu bar", selection: $model.menuText) {
-                    ForEach(NetworkMonitor.MenuText.allCases) { Text($0.rawValue).tag($0) }
-                }
-            }
-            .formStyle(.grouped)
-            .tabItem { Label("General", systemImage: "gear") }
-
-            Form {
-                adjustment("Sample interval", $model.policy.sampleInterval, 2 ... 30, "s")
-                adjustment("Base scan interval", $model.policy.scanInterval, 10 ... 120, "s")
-                adjustment("Minimum improvement", $model.policy.minimumImprovement, 3 ... 30, "dB")
-                adjustment("Weak signal threshold", $model.policy.weakThreshold, -90 ... -45, "dBm")
-                adjustment("Candidate stability", $model.policy.stability, 5 ... 120, "s")
-            }
-            .formStyle(.grouped)
-            .tabItem { Label("Switching", systemImage: "arrow.left.arrow.right") }
-
-            Form {
-                if model.savedProfiles.isEmpty { Text("Saved profiles appear after a successful scan.") }
-                ForEach(model.savedProfiles.sorted { $0.name < $1.name }, id: \.self) { network in
-                    Toggle(network.name, isOn: Binding(
-                        get: { !model.policy.excluded.contains(network) },
-                        set: { included in
-                            if included { model.policy.excluded.remove(network) }
-                            else { model.policy.excluded.insert(network) }
-                        }
-                    ))
-                    .accessibilityLabel("Recommend \(network.name)")
-                }
-            }
-            .formStyle(.grouped)
-            .tabItem { Label("Networks", systemImage: "wifi") }
-        }
-        .padding(12)
-        .frame(minWidth: 460, minHeight: 295)
-    }
-
-    private func adjustment(_ label: String, _ binding: Binding<Double>, _ limits: ClosedRange<Double>, _ unit: String) -> some View {
-        Stepper(value: binding, in: limits) {
-            LabeledContent(label, value: "\(Int(binding.wrappedValue)) \(unit)")
-        }
     }
 }
 

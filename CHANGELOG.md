@@ -5,4 +5,5 @@
 - Added a native macOS menu bar app with Monitor Only recommendations, nearby saved networks, Location Services controls and configurable menu bar text.
 - Added an Apple Silicon build, a read-only CoreWLAN provider, a deterministic mock provider, a bounded session history and a local settings store.
 - Added signal smoothing, candidate stability checks, cooldown policy and automated Swift Testing coverage.
+- Implemented the Quick Look popover and sidebar settings, including an optional macOS launch-at-login control.
 - Recorded macOS feasibility findings. The live association and permission matrix remains open.

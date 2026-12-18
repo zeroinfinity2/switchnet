@@ -1,0 +1,218 @@
+#if os(macOS)
+import AppKit
+import SwiftUI
+import SwitchNETCore
+
+struct QuickLookPopover: View {
+    let model: NetworkMonitor
+    let settings: () -> Void
+    let history: () -> Void
+
+    private var networkName: String {
+        switch model.link.state {
+        case .unavailable: "Wi-Fi unavailable"
+        case .disabled: "Wi-Fi is off"
+        case .disconnected: "Disconnected"
+        case .connected: model.link.network?.name ?? "Wi-Fi connected"
+        }
+    }
+
+    private var linkDetails: [String] {
+        [model.link.signal.band, model.link.signal.channel.map { "Ch \($0)" },
+         model.link.rate.map { "\(Int($0)) Mbps" }].compactMap { $0 }
+    }
+
+    private var scanAvailable: Bool {
+        model.authorized && !model.sleeping && !model.scanning
+            && (model.link.state == .connected || model.link.state == .disconnected)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 11) {
+            connectionHeader
+            Divider()
+            if !model.authorized {
+                locationPrompt
+            } else {
+                nearbyNetworks
+            }
+            Divider()
+            latestDecision
+            Divider()
+            actions
+        }
+        .padding(14)
+        .frame(width: 355)
+    }
+
+    private var connectionHeader: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Text(networkName)
+                    .font(.title2.weight(.semibold))
+                    .lineLimit(2)
+                    .help(networkName)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 0)
+                if let rssi = model.link.signal.rssi, model.link.state == .connected {
+                    signalIndicator(rssi)
+                        .fixedSize()
+                }
+            }
+            HStack(spacing: 6) {
+                Text("Monitor Only")
+                    .font(.caption.weight(.medium))
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 3)
+                    .background(.tint.opacity(0.15), in: Capsule())
+                if model.mock {
+                    Text("Simulation")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            if !linkDetails.isEmpty {
+                Text(linkDetails.joined(separator: "  ·  "))
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .accessibilityLabel(linkDetails.joined(separator: ", ").replacingOccurrences(of: "Ch ", with: "Channel "))
+            }
+        }
+    }
+
+    private func signalIndicator(_ rssi: Int) -> some View {
+        let weak = Double(rssi) < model.policy.weakThreshold
+        let color: Color = weak ? .orange : .accentColor
+        return HStack(alignment: .bottom, spacing: 7) {
+            HStack(alignment: .bottom, spacing: 3) {
+                ForEach(Array([-90, -78, -66, -54].enumerated()), id: \.offset) { index, threshold in
+                    RoundedRectangle(cornerRadius: 2)
+                        .fill(rssi >= threshold ? color : Color.secondary.opacity(0.23))
+                        .frame(width: 5, height: CGFloat(6 + index * 3))
+                }
+            }
+            .padding(.bottom, 3)
+            Text("\(rssi) dBm")
+                .font(.callout.weight(.semibold).monospacedDigit())
+                .padding(.horizontal, 7)
+                .padding(.vertical, 3)
+                .background(color.opacity(0.18), in: RoundedRectangle(cornerRadius: 6))
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(weak ? "Weak Wi-Fi signal" : "Wi-Fi signal")
+        .accessibilityValue("\(rssi) dBm")
+    }
+
+    private var locationPrompt: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Label("Wi-Fi identification", systemImage: "location")
+                .font(.subheadline.weight(.semibold))
+            Text("Allow Location Services to identify Wi-Fi networks on this Mac.")
+                .foregroundStyle(.secondary)
+                .font(.callout)
+            Button(model.authorization == .notDetermined ? "Allow Wi-Fi Identification" : "Open Location Settings",
+                   action: model.requestLocation)
+        }
+    }
+
+    private var nearbyNetworks: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text("Saved nearby")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .accessibilityAddTraits(.isHeader)
+            if let error = model.scanError {
+                Label(error, systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(.secondary)
+            } else if model.known.isEmpty {
+                Text(model.scanning ? "Looking for saved networks…" : "No saved alternatives to display.")
+                    .foregroundStyle(.secondary)
+            } else if model.known.count > 4 {
+                ScrollView {
+                    networkRows
+                }
+                .frame(height: 104)
+            } else {
+                networkRows
+            }
+        }
+        .font(.callout)
+    }
+
+    private var networkRows: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(model.known, id: \.network) { item in
+                HStack(spacing: 8) {
+                    Image(systemName: "wifi")
+                        .foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
+                    Text(item.network.name)
+                        .lineLimit(1)
+                        .help(item.network.name)
+                    Spacer(minLength: 4)
+                    Text(item.signal.rssi.map { "\($0) dBm" } ?? "Unavailable")
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.vertical, 4)
+                .accessibilityElement(children: .combine)
+            }
+        }
+    }
+
+    private var latestDecision: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: decisionSymbol)
+                .foregroundStyle(Color.accentColor)
+                .accessibilityHidden(true)
+            Text(model.decision.explanation)
+                .font(.callout)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.horizontal, 9)
+        .padding(.vertical, 7)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.tint.opacity(0.13), in: RoundedRectangle(cornerRadius: 7))
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Latest decision. \(model.decision.explanation)")
+    }
+
+    private var decisionSymbol: String {
+        switch model.decision {
+        case .recommend: "info.circle.fill"
+        case .evaluating: "waveform.path"
+        case .stay, .waiting: "info.circle"
+        }
+    }
+
+    private var actions: some View {
+        HStack(spacing: 7) {
+            Button(action: model.scanNow) {
+                Label(model.scanning ? "Scanning…" : "Scan Now", systemImage: "arrow.clockwise")
+            }
+            .disabled(!scanAvailable)
+            Divider().frame(height: 15)
+            Button(action: settings) {
+                Label("Settings", systemImage: "gearshape")
+            }
+            Divider().frame(height: 15)
+            Button(action: history) {
+                Label("History", systemImage: "clock")
+            }
+            Spacer(minLength: 0)
+            Menu {
+                Button("Quit SwitchNET") { NSApp.terminate(nil) }
+                    .keyboardShortcut("q")
+            } label: {
+                Image(systemName: "ellipsis.circle")
+                    .accessibilityLabel("More actions")
+            }
+            .menuIndicator(.hidden)
+            .fixedSize()
+        }
+        .font(.callout)
+        .buttonStyle(.borderless)
+        .padding(.horizontal, 1)
+    }
+}
+#endif

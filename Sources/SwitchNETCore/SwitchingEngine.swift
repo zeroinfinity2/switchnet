@@ -25,7 +25,7 @@ public enum Decision: Equatable, Sendable {
         switch self {
         case .waiting(let reason), .stay(let reason): reason
         case .evaluating(let network, let count):
-            "Checking signal stability for \(network.name) (\(count) observations)."
+            "Checking signal stability for \(network.name) (\(count) \(count == 1 ? "observation" : "observations"))."
         case .recommend(let network, let improvement):
             improvement.map { "\(network.name) is consistently \($0) dB stronger." }
                 ?? "\(network.name) is a stable recovery option."
