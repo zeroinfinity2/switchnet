@@ -12,6 +12,8 @@ Three additional Swift Testing cases cover history retention when restoring an a
 
 Connectivity tests cover HTTPS URL validation, reading earlier event archives, and exporting gateway and endpoint results separately. A simulator smoke test verified a successful gateway connection and an HTTP 503 endpoint response, separate history events, and cancellation on sleep. The live Wi-Fi path reported one IP gateway. Active probes on real networks and behavior across Local Network permission states remain pending.
 
+Performance tests verify separate histories for access points sharing an SSID, lower-confidence SSID fallback, expiry of old evidence, unknown performance when only RSSI is available, and archive compatibility. A simulator smoke test confirmed that the monitor records current-link profiles and exposes a candidate estimate with unknown internet throughput. Estimate calibration against live measurements and integration into the recommendation policy remain pending.
+
 ## Simulated app
 
 ```sh

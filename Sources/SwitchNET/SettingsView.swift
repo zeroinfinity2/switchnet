@@ -106,7 +106,7 @@ struct SettingsView: View {
         }
     }
 
-    private var networks: some View {
+    @ViewBuilder private var networks: some View {
         Section("Include in recommendations") {
             if model.savedProfiles.isEmpty {
                 Text("Saved profiles appear after a successful scan.")
@@ -122,6 +122,19 @@ struct SettingsView: View {
                     }
                 ))
                 .accessibilityLabel("Recommend \(network.name)")
+            }
+        }
+        Section("Nearby Wi-Fi performance") {
+            let candidates = model.nearbyAccessPoints.filter { !model.policy.excluded.contains($0.network) }
+                .sorted { ($0.signal.rssi ?? -200) > ($1.signal.rssi ?? -200) }
+            if candidates.isEmpty {
+                Text("Estimates appear after a scan finds an eligible saved alternative.")
+                    .foregroundStyle(.secondary)
+            } else {
+                let profiles = model.history.snapshot.performanceProfiles ?? PerformanceProfiles()
+                ForEach(Array(candidates.enumerated()), id: \.offset) { _, candidate in
+                    PerformanceEstimateRow(candidate: candidate, profiles: profiles)
+                }
             }
         }
     }
@@ -187,6 +200,7 @@ struct SettingsView: View {
             Button("Clear Connection History…") { confirmingHistoryClear = true }
                 .disabled(!model.history.isReady || (
                     model.history.snapshot.measurements.isEmpty && model.history.snapshot.events.isEmpty
+                    && model.history.snapshot.performanceProfiles == nil
                     && model.history.storageError == nil
                 ))
                 .confirmationDialog("Clear connection history?", isPresented: $confirmingHistoryClear, titleVisibility: .visible) {
@@ -194,7 +208,7 @@ struct SettingsView: View {
                         Task { await model.history.clear() }
                     }
                 } message: {
-                    Text("This deletes the retained signal measurements and events.")
+                    Text("This deletes the retained signal measurements, events and network performance profiles.")
                 }
         }
         Section("Monitoring") {

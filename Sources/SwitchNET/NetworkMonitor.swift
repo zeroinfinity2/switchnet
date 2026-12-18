@@ -19,7 +19,7 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
     }
 
     private(set) var link = Link(state: .unavailable)
-    private(set) var known: [Candidate] = []
+    private(set) var nearbyAccessPoints: [Candidate] = []
     private(set) var savedProfiles: Set<NetworkID> = []
     private(set) var decision: Decision = .waiting("Waiting for Wi-Fi data.")
     private(set) var scanError: String?
@@ -90,6 +90,12 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
 
     var authorized: Bool {
         mock || authorization == .authorizedAlways
+    }
+
+    var known: [Candidate] {
+        Dictionary(grouping: nearbyAccessPoints, by: \.network).values.compactMap { items in
+            items.max { ($0.signal.rssi ?? -200) < ($1.signal.rssi ?? -200) }
+        }.sorted { ($0.signal.rssi ?? -200) > ($1.signal.rssi ?? -200) }
     }
 
     var canCheckConnectivity: Bool { !sleeping && link.state == .connected && connectivity.running == nil }
@@ -163,7 +169,7 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
         connectivity.invalidate()
         generation += 1
         engine = SwitchingEngine()
-        known = []
+        nearbyAccessPoints = []
         savedProfiles = []
         lastScanAttempt = .distantPast
         decision = .waiting(value ? "Monitoring suspended during sleep." : "Refreshing after wake.")
@@ -193,7 +199,7 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
             authorization = status
             generation += 1
             engine.invalidateScan()
-            known = []
+            nearbyAccessPoints = []
             savedProfiles = []
             if !authorized { link = Link(state: link.state, signal: link.signal, rate: link.rate) }
             onStatusChange?()
@@ -202,7 +208,7 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
     }
 
     private func refresh() async {
-        guard loop != nil, !refreshing, !sleeping else { return }
+        guard loop != nil, history.isReady, !refreshing, !sleeping else { return }
         refreshing = true
         let token = generation
         defer {
@@ -216,11 +222,12 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
         let updatedLink = authorized ? sample : Link(state: sample.state, signal: sample.signal, rate: sample.rate)
         if link.state != updatedLink.state || link.network != updatedLink.network || link.bssid != updatedLink.bssid {
             connectivity.invalidate()
+            nearbyAccessPoints = []
+            lastScanAttempt = .distantPast
         }
         link = updatedLink
-        if let rssi = link.signal.rssi {
-            history.append(ConnectionHistory.Measurement(date: .now, rssi: rssi, noise: link.signal.noise,
-                                                          channel: link.signal.channel, rate: link.rate))
+        if link.signal.rssi != nil || link.network != nil {
+            history.recordLink(link, at: .now)
         }
         if let network = link.network, network != lastIdentity {
             record(.connected, "Connected to \(network.name).")
@@ -243,12 +250,9 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
                     guard token == generation else { return }
                     scan = result
                     savedProfiles = result.known
-                    let grouped = Dictionary(grouping: result.nearby.filter {
+                    nearbyAccessPoints = result.nearby.filter {
                         result.known.contains($0.network) && $0.network.ssid != link.network?.ssid
-                    }, by: \.network)
-                    known = grouped.values.compactMap { items in
-                        items.max { ($0.signal.rssi ?? -200) < ($1.signal.rssi ?? -200) }
-                    }.sorted { ($0.signal.rssi ?? -200) > ($1.signal.rssi ?? -200) }
+                    }
                     if scanError != nil { record(.scanRecovered, "Wi-Fi scans resumed.") }
                     scanError = nil
                     if logging == .detailed {
@@ -260,14 +264,14 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
                     logger.error("Wi-Fi scan failed (\(error.domain, privacy: .public), \(error.code))")
                     if scanError == nil { record(.scanFailed, "Wi-Fi scan or saved profile lookup failed.") }
                     scanError = "Wi-Fi scan or saved profile lookup failed."
-                    known = []
+                    nearbyAccessPoints = []
                     savedProfiles = []
                     engine.invalidateScan()
                 }
             }
         } else {
             scanError = nil
-            known = []
+            nearbyAccessPoints = []
             savedProfiles = []
             lastScanAttempt = .distantPast
         }

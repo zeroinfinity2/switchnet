@@ -22,17 +22,33 @@ public struct Signal: Sendable {
     public let noise: Int?
     public let band: String?
     public let channel: Int?
+    public let channelWidthMHz: Int?
 
-    public init(rssi: Int?, noise: Int? = nil, band: String? = nil, channel: Int? = nil) {
+    public init(rssi: Int?, noise: Int? = nil, band: String? = nil, channel: Int? = nil, channelWidthMHz: Int? = nil) {
         self.rssi = rssi
         self.noise = noise
         self.band = band
         self.channel = channel
+        self.channelWidthMHz = channelWidthMHz
     }
 
     public var snr: Int? {
         guard let rssi, let noise, rssi >= noise else { return nil }
         return rssi - noise
+    }
+}
+
+public enum WiFiPHY: Int, CaseIterable, Sendable {
+    case legacy, wifi4, wifi5, wifi6, wifi7
+
+    public var label: String {
+        switch self {
+        case .legacy: "802.11a/b/g"
+        case .wifi4: "Wi-Fi 4"
+        case .wifi5: "Wi-Fi 5"
+        case .wifi6: "Wi-Fi 6"
+        case .wifi7: "Wi-Fi 7"
+        }
     }
 }
 
@@ -57,11 +73,13 @@ public struct Candidate: Sendable {
     public let network: NetworkID
     public let bssid: String?
     public let signal: Signal
+    public let supportedPHYs: Set<WiFiPHY>
 
-    public init(network: NetworkID, bssid: String?, signal: Signal) {
+    public init(network: NetworkID, bssid: String?, signal: Signal, supportedPHYs: Set<WiFiPHY> = []) {
         self.network = network
         self.bssid = bssid
         self.signal = signal
+        self.supportedPHYs = supportedPHYs
     }
 }
 

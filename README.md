@@ -28,6 +28,10 @@ Use **Export Diagnostics** in History or Advanced to save signal measurements an
 
 Open **Settings → Connectivity** to test the Wi-Fi gateway on TCP port 443 or 80, or enter an HTTPS URL to send one HEAD request over the system route. A refused TCP port may be closed on a working gateway. An endpoint response or timeout applies to that endpoint. These checks run on demand and their results appear in History. Diagnostic exports include the results and durations and omit the gateway address and endpoint URL.
 
+## Performance estimates
+
+**Settings → Networks** shows estimated Wi-Fi potential for nearby saved alternatives. It labels scan RSSI, advertised capabilities and previously observed PHY rates separately. SwitchNET collects performance profiles during normal use and retains them locally until cleared with connection history. Internet throughput remains unknown. Estimates are displayed alongside the prototype's Monitor Only recommendations as the performance-aware policy is developed.
+
 ## Project notes
 
 - [Roadmap](ROADMAP.md)

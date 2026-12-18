@@ -48,6 +48,7 @@ public struct ConnectionHistory: Codable, Equatable, Sendable {
 
     public private(set) var measurements: [Measurement] = []
     public private(set) var events: [Event] = []
+    public private(set) var performanceProfiles: PerformanceProfiles?
 
     public init() {}
 
@@ -61,10 +62,21 @@ public struct ConnectionHistory: Codable, Equatable, Sendable {
         if events.count > Self.eventLimit { events.removeFirst() }
     }
 
+    public mutating func recordLink(_ link: Link, at date: Date) {
+        if let rssi = link.signal.rssi {
+            append(Measurement(date: date, rssi: rssi, noise: link.signal.noise,
+                               channel: link.signal.channel, rate: link.rate))
+        }
+        guard link.state == .connected, link.network != nil else { return }
+        if performanceProfiles == nil { performanceProfiles = PerformanceProfiles() }
+        performanceProfiles?.record(link, at: date)
+    }
+
     /// The current run may have captured events before the archive finished loading.
     public mutating func restoreEarlier(_ archived: Self) {
         measurements = Array((archived.measurements + measurements).suffix(Self.measurementLimit))
         events = Array((archived.events + events).suffix(Self.eventLimit))
+        performanceProfiles = performanceProfiles ?? archived.performanceProfiles
     }
 }
 

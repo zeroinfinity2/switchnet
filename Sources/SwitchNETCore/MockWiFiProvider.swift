@@ -34,7 +34,8 @@ public actor MockWiFiProvider: WiFiProvider {
         scans += 1
         let rssi = scenario == .fluctuating && scans.isMultiple(of: 2) ? -72 : -56
         let candidate = Candidate(network: studio, bssid: "02:00:00:00:00:02",
-                                  signal: Signal(rssi: rssi, noise: -96, band: "5 GHz", channel: 44))
+                                  signal: Signal(rssi: rssi, noise: -96, band: "5 GHz", channel: 44, channelWidthMHz: 80),
+                                  supportedPHYs: [.wifi4, .wifi5, .wifi6])
         return Scan(known: scenario == .empty ? [] : [home, studio], nearby: [candidate])
     }
 }

@@ -19,7 +19,7 @@ struct QuickLookPopover: View {
 
     private var linkDetails: [String] {
         [model.link.signal.band, model.link.signal.channel.map { "Ch \($0)" },
-         model.link.rate.map { "\(Int($0)) Mbps" }].compactMap { $0 }
+         model.link.rate.map { "PHY \(Int($0)) Mbps" }].compactMap { $0 }
     }
 
     private var scanAvailable: Bool {

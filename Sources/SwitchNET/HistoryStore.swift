@@ -36,8 +36,8 @@ final class HistoryStore {
         }
     }
 
-    func append(_ measurement: ConnectionHistory.Measurement) {
-        snapshot.append(measurement)
+    func recordLink(_ link: Link, at date: Date) {
+        snapshot.recordLink(link, at: date)
         changed()
     }
 
