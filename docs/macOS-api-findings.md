@@ -13,11 +13,19 @@ The unbundled, read-only probe returned no interface inside the command sandbox.
 | Remembered profiles | `CWInterface.configuration()?.networkProfiles` returned 15 profiles with SSID bytes. Four profiles matched a nearby result by SSID bytes and supported security. This verifies the CoreWLAN profile list on this host. Its coverage of all credentials or managed profiles is unknown. |
 | Nearby scan | A broadcast scan returned 28 entries in about 3.5 seconds. All 28 had SSID bytes, RSSI, noise and channel data. All reported WPA2 Personal as a supported security type. Zero returned BSSIDs. |
 | Current connection | Wi-Fi was on. The interface returned −68 dBm RSSI, −93 dBm noise, 5 GHz channel 161, security enum 4 and a 144 Mbps transmit rate. SSID and BSSID were redacted. |
-| Authorization state | Core Location returned `notDetermined`. The app requests authorization only on user action. The granted, denied and revoked paths need a signed-bundle test in the logged-in GUI. |
+| Authorization state | Core Location returned `notDetermined` in this baseline probe. The app requests authorization only on user action. |
 | Administration policy | `requireAdministratorForAssociation` was false. An attempted association is needed to establish whether an OS prompt, additional access or restrictions apply in practice. |
-| Background app | The prototype launched as an accessory process with simulated data. Authorized live scans with the popover closed, wake refresh and lock-screen behavior still require GUI testing. |
+| Background app | The prototype launched as an accessory process with simulated data before the authorized run below. |
 
 CoreWLAN's SDK headers document location gating for Wi-Fi identifiers. Treat every identifier as optional even when metrics are available. Use the standard Core Location workflow with both macOS usage descriptions included in the app bundle. [CoreWLAN](https://developer.apple.com/documentation/corewlan) · [Core Location authorization](https://developer.apple.com/documentation/corelocation/requesting-authorization-to-use-location-services)
+
+## Authorized live monitoring and wake
+
+A locally ad hoc signed copy of the app on the same Mac used a separate test bundle identifier and aggregate-only instrumentation. The user granted Location Services from the popover. Before the grant, the live app reported RSSI, noise, channel, band and transmit rate with the current SSID and BSSID redacted. After the grant, the app read both identifiers, found 15 remembered profiles and displayed three nearby saved alternatives. All three had BSSIDs.
+
+Scans completed with the popover closed and the app inactive. During a physical sleep/wake cycle the monitor suspended, cleared the displayed scan results and refreshed them within about one second of the wake notification. The first refresh restored all three alternatives. The Wi-Fi route was available in the samples immediately before sleep and after wake. The read-only provider was used throughout.
+
+Completed scan calls took either roughly 45–55 ms or 3.6 seconds in this run, with differing result counts. The app measures when each call completed. The time of completion does not establish when individual RF observations were made. Verify observation freshness before using repeated scans as evidence for automatic association. Lock-screen behavior, denial and revocation after a grant, and other macOS versions remain untested.
 
 ## Open association questions
 

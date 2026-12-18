@@ -4,7 +4,7 @@ Run `./scripts/test.sh` from the checkout. It exposes the Swift Testing framewor
 
 ## Verified
 
-On macOS 26.7.1 with Swift 6.3.3, 15 Swift Testing cases passed. Coverage includes sustained improvement, marginal and fluctuating RSSI, a healthy link, smoothing, lost connection, the successful-switch and failed-candidate policy windows, excluded and unknown candidates, a detected manual change, Wi-Fi disabled, denied or redacted identifiers, stale observations, sleep invalidation and deterministic simulation. The sleep test exercises invalidation of recommendation evidence. A physical sleep/wake cycle remains pending.
+On macOS 26.7.1 with Swift 6.3.3, 15 Swift Testing cases passed. Coverage includes sustained improvement, marginal and fluctuating RSSI, a healthy link, smoothing, lost connection, the successful-switch and failed-candidate policy windows, excluded and unknown candidates, a detected manual change, Wi-Fi disabled, denied or redacted identifiers, stale observations, sleep invalidation and deterministic simulation. The sleep unit test exercises invalidation of recommendation evidence.
 
 The packaged application built, passed `plutil` and strict local code-signature verification, and launched as a simulated accessory process. The deployment load command specifies macOS 14.0. OS tests on macOS 14 and 15 remain pending.
 
@@ -25,7 +25,7 @@ swift -module-cache-path .build/probe-modules scripts/corewlan-probe.swift
 
 Run from a logged-in session with access to Wi-Fi hardware. The probe prints only aggregate counts, radio measurements and API error domain/code. See the [observed results](macOS-api-findings.md).
 
-Use a signed bundle to test the permission prompt, denial, grant and revocation. Verify whether identifiers are available when the popover is closed and after sleep/wake. Check that a denied grant leaves link metrics readable when CoreWLAN exposes them and that recommendations wait for sufficient identity data.
+On the same host, an ad hoc signed test bundle verified the Location Services prompt and grant, current and nearby identifier visibility, live scanning with the popover closed, and scanning after a physical sleep/wake cycle. The separate test bundle emitted aggregate diagnostics. Live denial and revocation after a grant remain pending. See [authorized live monitoring and wake](macOS-api-findings.md#authorized-live-monitoring-and-wake).
 
 ## Pending transaction tests
 
