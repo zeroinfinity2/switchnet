@@ -45,6 +45,8 @@ public struct PerformanceProfiles: Codable, Equatable, Sendable {
         public private(set) var phyRate: Observations?
         public private(set) var rssi: Observations?
         public private(set) var snr: Observations?
+        public private(set) var snrVariation: Observations?
+        public private(set) var gatewayLatencies: [UInt16: Observations]?
         public private(set) var lastSeen: Date
 
         fileprivate init(date: Date) { lastSeen = date }
@@ -52,7 +54,19 @@ public struct PerformanceProfiles: Codable, Equatable, Sendable {
         fileprivate mutating func record(_ link: Link, date: Date) {
             Self.update(&phyRate, value: link.rate.flatMap { $0 > 0 ? $0 : nil }, date: date)
             Self.update(&rssi, value: link.signal.rssi.map(Double.init), date: date)
-            Self.update(&snr, value: link.signal.snr.map(Double.init), date: date)
+            let signalToNoise = link.signal.snr.map(Double.init)
+            if let signalToNoise, let snr, (0 ... 60).contains(date.timeIntervalSince(snr.lastObserved)) {
+                Self.update(&snrVariation, value: abs(signalToNoise - snr.typicalValue), date: date)
+            }
+            Self.update(&snr, value: signalToNoise, date: date)
+            lastSeen = date
+        }
+
+        fileprivate mutating func recordGateway(milliseconds: Int, port: UInt16, date: Date) {
+            var latency = gatewayLatencies?[port]
+            Self.update(&latency, value: Double(milliseconds), date: date)
+            if gatewayLatencies == nil { gatewayLatencies = [:] }
+            gatewayLatencies?[port] = latency
             lastSeen = date
         }
 
@@ -75,10 +89,24 @@ public struct PerformanceProfiles: Codable, Equatable, Sendable {
 
     public mutating func record(_ link: Link, at date: Date) {
         guard link.state == .connected, let network = link.network else { return }
-        networks[network, default: Profile(date: date)].record(link, date: date)
-        if let bssid = link.bssid, !bssid.isEmpty {
-            accessPoints[AccessPointID(network: network, bssid: bssid.lowercased()), default: Profile(date: date)]
-                .record(link, date: date)
+        updateProfiles(network: network, bssid: link.bssid, at: date) { $0.record(link, date: date) }
+    }
+
+    public mutating func recordGateway(_ check: ConnectivityCheck, on link: Link, at date: Date) {
+        guard link.state == .connected, let network = link.network,
+              check.target == .gateway, check.outcome == .connected,
+              let port = check.tcpPort, port == 80 || port == 443,
+              let duration = check.milliseconds, duration >= 0 else { return }
+        updateProfiles(network: network, bssid: link.bssid, at: date) {
+            $0.recordGateway(milliseconds: duration, port: port, date: date)
+        }
+    }
+
+    private mutating func updateProfiles(network: NetworkID, bssid: String?, at date: Date,
+                                         update: (inout Profile) -> Void) {
+        update(&networks[network, default: Profile(date: date)])
+        if let bssid, !bssid.isEmpty {
+            update(&accessPoints[AccessPointID(network: network, bssid: bssid.lowercased()), default: Profile(date: date)])
         }
         if networks.count > 128, let oldest = networks.min(by: { $0.value.lastSeen < $1.value.lastSeen })?.key {
             networks.removeValue(forKey: oldest)
@@ -93,6 +121,25 @@ public struct PerformanceProfiles: Codable, Equatable, Sendable {
     public func profile(for network: NetworkID, bssid: String? = nil) -> Profile? {
         if let bssid { return accessPoints[AccessPointID(network: network, bssid: bssid.lowercased())] }
         return networks[network]
+    }
+
+    static let historyLifetime: TimeInterval = 30 * 86_400
+
+    func evidence(for network: NetworkID, bssid: String?, at date: Date, minimumSamples: Int = 3,
+                  metric: (Profile) -> Observations?) -> PerformanceEvidence<Double> {
+        if let bssid, let exact = profile(for: network, bssid: bssid).flatMap(metric),
+           Self.isUsable(exact, at: date, minimumSamples: minimumSamples) {
+            return .historical(exact.typicalValue, scope: .bssid, samples: exact.count, lastObserved: exact.lastObserved)
+        }
+        if let broad = profile(for: network).flatMap(metric),
+           Self.isUsable(broad, at: date, minimumSamples: minimumSamples) {
+            return .historical(broad.typicalValue, scope: .ssid, samples: broad.count, lastObserved: broad.lastObserved)
+        }
+        return .unknown
+    }
+
+    private static func isUsable(_ history: Observations, at date: Date, minimumSamples: Int) -> Bool {
+        history.count >= minimumSamples && (0 ..< historyLifetime).contains(date.timeIntervalSince(history.lastObserved))
     }
 }
 
@@ -111,7 +158,7 @@ public struct CandidatePerformance: Equatable, Sendable {
     public init(candidate: Candidate, profiles: PerformanceProfiles, at date: Date) {
         let signal = candidate.signal
         signalRSSI = signal.rssi.map(PerformanceEvidence.measured) ?? .unknown
-        let phyHistory = Self.phyEvidence(candidate, profiles: profiles, date: date)
+        let phyHistory = profiles.evidence(for: candidate.network, bssid: candidate.bssid, at: date) { $0.phyRate }
         priorPHYRate = phyHistory
 
         let bandScore: Double? = switch signal.band {
@@ -126,7 +173,7 @@ public struct CandidatePerformance: Equatable, Sendable {
 
         var recentAPHistory = false
         if case .historical(let rate, let scope, let count, let observed) = phyHistory {
-            let recency = 1 - date.timeIntervalSince(observed) / Self.historyLifetime
+            let recency = 1 - date.timeIntervalSince(observed) / PerformanceProfiles.historyLifetime
             let sampleWeight = min(1, Double(count) / 12)
             let scopeWeight = scope == .bssid ? 1.0 : 0.4
             inputs.append((Self.clamp(rate / 600), 2 * recency * sampleWeight * scopeWeight))
@@ -154,23 +201,6 @@ public struct CandidatePerformance: Equatable, Sendable {
             signal.snr != nil && bandScore != nil && widthScore != nil && phyScore != nil && recentAPHistory
             ? .moderate : .low
         wifiPotential = .estimated(potential, confidence: confidence)
-    }
-
-    private static let historyLifetime: TimeInterval = 30 * 86_400
-
-    private static func phyEvidence(_ candidate: Candidate, profiles: PerformanceProfiles, date: Date) -> PerformanceEvidence<Double> {
-        let exact = candidate.bssid.flatMap { profiles.profile(for: candidate.network, bssid: $0)?.phyRate }
-        if let exact, isUsable(exact, at: date) {
-            return .historical(exact.typicalValue, scope: .bssid, samples: exact.count, lastObserved: exact.lastObserved)
-        }
-        if let broad = profiles.profile(for: candidate.network)?.phyRate, isUsable(broad, at: date) {
-            return .historical(broad.typicalValue, scope: .ssid, samples: broad.count, lastObserved: broad.lastObserved)
-        }
-        return .unknown
-    }
-
-    private static func isUsable(_ history: PerformanceProfiles.Observations, at date: Date) -> Bool {
-        history.count >= 3 && (0 ..< historyLifetime).contains(date.timeIntervalSince(history.lastObserved))
     }
 
     private static func clamp(_ value: Double) -> Double { max(0, min(1, value)) }

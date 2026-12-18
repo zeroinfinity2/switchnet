@@ -9,6 +9,12 @@ public struct SwitchingPolicy: Codable, Equatable, Sendable {
     public var switchCooldown: Double = 60
     public var failureCooldown: Double = 120
     public var excluded: Set<NetworkID> = []
+    private var selectedProfile: OptimizationProfile?
+
+    public var optimizationProfile: OptimizationProfile {
+        get { selectedProfile ?? .balanced }
+        set { selectedProfile = newValue }
+    }
 
     public init() {}
 
@@ -19,16 +25,14 @@ public enum Decision: Equatable, Sendable {
     case waiting(String)
     case stay(String)
     case evaluating(NetworkID, Int)
-    case recommend(NetworkID, improvement: Int?)
+    case recommend(NetworkID, improvement: Int?, basis: RecommendationBasis = .recovery)
 
     public var explanation: String {
         switch self {
         case .waiting(let reason), .stay(let reason): reason
         case .evaluating(let network, let count):
             "Checking signal stability for \(network.name) (\(count) \(count == 1 ? "observation" : "observations"))."
-        case .recommend(let network, let improvement):
-            improvement.map { "\(network.name) is consistently \($0) dB stronger." }
-                ?? "\(network.name) is a stable recovery option."
+        case .recommend(let network, _, let basis): basis.explanation(for: network)
         }
     }
 }
@@ -43,12 +47,14 @@ public struct SwitchingEngine: Sendable {
 
     private var observations: [String: Observation] = [:]
     private var currentRSSI: Double?
+    private var currentPHYRate: Double?
     private var currentID: NetworkID?
     private var currentBSSID: String?
     private var wasConnected = false
     private var lastChange: Date?
     private var candidates: [Candidate] = []
     private var lastScan: Date?
+    private var lastPolicy: SwitchingPolicy?
 
     public var lastSuccessfulSwitch: Date?
     public var lastFailure: [NetworkID: Date] = [:]
@@ -62,10 +68,13 @@ public struct SwitchingEngine: Sendable {
     }
 
     public mutating func evaluate(
-        _ snapshot: NetworkSnapshot, freshScan: Scan? = nil, policy: SwitchingPolicy
+        _ snapshot: NetworkSnapshot, freshScan: Scan? = nil, policy: SwitchingPolicy,
+        profiles: PerformanceProfiles = PerformanceProfiles()
     ) -> Decision {
         let link = snapshot.link
         let now = snapshot.date
+        if let lastPolicy, lastPolicy != policy { invalidateScan() }
+        lastPolicy = policy
         guard link.state == .connected || link.state == .disconnected else {
             self = Self()
             return .waiting(link.state == .disabled ? "Wi-Fi is off." : "Wi-Fi interface unavailable.")
@@ -73,6 +82,7 @@ public struct SwitchingEngine: Sendable {
         guard snapshot.identifiersAvailable, link.state != .connected || link.network != nil else {
             invalidateScan()
             currentRSSI = nil
+            currentPHYRate = nil
             return .waiting("Waiting for macOS to provide Wi-Fi identifiers.")
         }
 
@@ -82,22 +92,20 @@ public struct SwitchingEngine: Sendable {
             if wasConnected, link.network != currentID { lastChange = now }
             if currentID != nil || lastScan != nil { invalidateScan() }
             currentRSSI = nil
+            currentPHYRate = nil
         }
         currentID = link.network
         currentBSSID = link.bssid
         wasConnected = connected
         currentRSSI = link.signal.rssi.map { smooth(currentRSSI, Double($0)) }
+        currentPHYRate = link.rate.flatMap { $0.isFinite && $0 > 0 ? smooth(currentPHYRate, $0) : nil }
 
         // Allow a full fast-scan interval plus sampling and CoreWLAN completion slack.
         let freshness = policy.verificationInterval + policy.sampleInterval + 5
-        if let lastScan, now.timeIntervalSince(lastScan) > freshness { invalidateScan() }
+        if let lastScan, !(0 ... freshness).contains(now.timeIntervalSince(lastScan)) { invalidateScan() }
 
         if connected {
-            guard let currentRSSI else { return .waiting("Waiting for current signal data.") }
-            if currentRSSI >= policy.weakThreshold {
-                invalidateScan()
-                return .stay("Current connection has a healthy signal.")
-            }
+            guard currentRSSI != nil else { return .waiting("Waiting for current signal data.") }
             if let lastChange, now.timeIntervalSince(lastChange) < policy.switchCooldown {
                 invalidateScan()
                 return .stay("The connection changed. Allowing it time to settle.")
@@ -114,64 +122,76 @@ public struct SwitchingEngine: Sendable {
                 freshScan.known.contains($0.network) && $0.network != currentID
                     && $0.network.ssid != currentID?.ssid
             }
-            var updated: [String: Observation] = [:]
-            for candidate in candidates {
-                guard let bssid = candidate.bssid, let rssi = candidate.signal.rssi,
-                      signalQualifies(Double(rssi), policy: policy) else { continue }
-                let key = observationKey(candidate, bssid)
-                guard updated[key] == nil else { continue }
-                if var prior = observations[key], now > prior.last {
-                    prior.last = now
-                    prior.count += 1
-                    prior.rssi = smooth(prior.rssi, Double(rssi))
-                    updated[key] = prior
-                } else {
-                    updated[key] = observations[key] ?? Observation(first: now, last: now, count: 1, rssi: Double(rssi))
-                }
-            }
-            observations = updated
         }
 
-        let ranked = candidates.compactMap { candidate -> (Candidate, Observation)? in
+        var qualified: [String: Observation] = [:]
+        let ranked = candidates.compactMap { candidate -> (Candidate, Observation, PerformanceComparison)? in
             guard !policy.excluded.contains(candidate.network),
                   lastFailure[candidate.network].map({ now.timeIntervalSince($0) >= policy.failureCooldown }) ?? true,
-                  let bssid = candidate.bssid, let record = observations[observationKey(candidate, bssid)],
-                  signalQualifies(record.rssi, policy: policy) else { return nil }
-            return (candidate, record)
-        }.sorted { left, right in
-            let leftScore = left.1.rssi + qualityAdjustment(left.0.signal)
-            let rightScore = right.1.rssi + qualityAdjustment(right.0.signal)
-            if leftScore == rightScore { return left.0.network.name < right.0.network.name }
-            return leftScore > rightScore
-        }
+                  let bssid = candidate.bssid, let rssi = candidate.signal.rssi,
+                  signalQualifies(Double(rssi), policy: policy),
+                  let comparison = PerformanceComparison.assess(candidate, current: link, currentRate: currentPHYRate,
+                                                               currentRSSI: currentRSSI, profiles: profiles,
+                                                               policy: policy, date: now)
+            else { return nil }
+            let key = observationKey(candidate, bssid)
+            guard qualified[key] == nil else { return nil }
 
-        guard let (candidate, record) = ranked.first else {
+            var record: Observation
+            if let prior = observations[key] {
+                record = prior
+                if freshScan != nil, now > prior.last {
+                    record.last = now
+                    record.count += 1
+                    record.rssi = smooth(prior.rssi, Double(rssi))
+                }
+            } else if freshScan != nil {
+                record = Observation(first: now, last: now, count: 1, rssi: Double(rssi))
+            } else {
+                return nil
+            }
+            guard signalQualifies(record.rssi, policy: policy) else { return nil }
+            qualified[key] = record
+            return (candidate, record, comparison)
+        }.sorted { left, right in
+            if left.2.score != right.2.score { return left.2.score > right.2.score }
+            if left.1.rssi != right.1.rssi { return left.1.rssi > right.1.rssi }
+            return left.0.network.name < right.0.network.name
+        }
+        observations = qualified
+
+        guard let (candidate, record, comparison) = ranked.first else {
             if candidates.contains(where: { $0.bssid == nil }) {
                 return .waiting("Access point identifiers are unavailable for stability checks.")
             }
-            return .stay("No eligible saved network has a sufficient signal advantage.")
+            if let currentRSSI, currentRSSI >= policy.weakThreshold {
+                return .stay("Current connection has a healthy signal. No verified performance advantage.")
+            }
+            if currentRSSI != nil {
+                return .stay("No eligible saved network has enough evidence of better performance.")
+            }
+            return .stay("No eligible saved recovery network has a sufficient signal.")
         }
         guard record.count >= 2, record.last.timeIntervalSince(record.first) >= policy.stability else {
             return .evaluating(candidate.network, record.count)
         }
-        return .recommend(candidate.network, improvement: currentRSSI.map { Int((record.rssi - $0).rounded()) })
+        return .recommend(candidate.network, improvement: currentRSSI.map { Int((record.rssi - $0).rounded()) },
+                          basis: comparison.basis)
     }
 
     private func signalQualifies(_ rssi: Double, policy: SwitchingPolicy) -> Bool {
-        if let currentRSSI { return rssi - currentRSSI >= policy.minimumImprovement }
-        return rssi >= policy.weakThreshold
+        guard let currentRSSI else { return rssi >= policy.weakThreshold }
+        if currentRSSI < policy.weakThreshold {
+            return rssi >= policy.weakThreshold || rssi - currentRSSI >= policy.minimumImprovement
+        }
+        return rssi >= policy.weakThreshold && rssi >= currentRSSI - policy.minimumImprovement
     }
 
     private func observationKey(_ candidate: Candidate, _ bssid: String) -> String {
-        "\(candidate.network.ssid.base64EncodedString())/\(candidate.network.security)/\(bssid)"
+        "\(candidate.network.ssid.base64EncodedString())/\(candidate.network.security)/\(bssid.lowercased())"
     }
 
     private func smooth(_ previous: Double?, _ sample: Double) -> Double {
         previous.map { 0.65 * $0 + 0.35 * sample } ?? sample
-    }
-
-    private func qualityAdjustment(_ signal: Signal) -> Double {
-        guard let snr = signal.snr else { return 0 }
-        return Double(max(-3, min(3, (snr - 20) / 4)))
     }
 }

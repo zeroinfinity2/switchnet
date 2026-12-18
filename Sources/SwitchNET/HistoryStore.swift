@@ -15,10 +15,11 @@ final class HistoryStore {
     @ObservationIgnored private var writtenRevision = 0
     @ObservationIgnored private var archiveReadable = true
 
-    init(persistent: Bool) {
+    init(persistent: Bool, simulatedProfiles: PerformanceProfiles? = nil) {
         file = persistent ? HistoryFile(url: URL.applicationSupportDirectory
             .appending(path: "SwitchNET/connection-history.json")) : nil
         isReady = !persistent
+        if !persistent { snapshot = ConnectionHistory(performanceProfiles: simulatedProfiles) }
     }
 
     func restore() async {
@@ -43,6 +44,11 @@ final class HistoryStore {
 
     func append(_ event: ConnectionHistory.Event) {
         snapshot.append(event)
+        changed()
+    }
+
+    func recordGateway(_ check: ConnectivityCheck, on link: Link, at date: Date) {
+        snapshot.recordGateway(check, on: link, at: date)
         changed()
     }
 

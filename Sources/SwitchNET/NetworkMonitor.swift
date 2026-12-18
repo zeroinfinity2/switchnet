@@ -30,9 +30,13 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
 
     var policy: SwitchingPolicy {
         didSet {
+            guard policy != oldValue else { return }
             defaults.set(try? JSONEncoder().encode(policy), forKey: "policy")
             engine.invalidateScan()
-            lastScanAttempt = .distantPast
+            if loop != nil && !sleeping {
+                decision = .waiting("Refreshing recommendations for the updated settings.")
+                scanNow()
+            }
         }
     }
     var menuText: MenuText {
@@ -64,7 +68,8 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
 
     init(scenario: MockWiFiProvider.Scenario?) {
         mock = scenario != nil
-        let history = HistoryStore(persistent: scenario == nil)
+        let history = HistoryStore(persistent: scenario == nil,
+                                   simulatedProfiles: scenario == nil ? nil : MockWiFiProvider.exampleProfiles(at: .now))
         self.history = history
         connectivity = ConnectivityChecks(simulation: scenario != nil, history: history)
         if let scenario {
@@ -102,7 +107,22 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
 
     func checkGateway(port: UInt16) {
         guard canCheckConnectivity, let port = NWEndpoint.Port(rawValue: port) else { return }
-        connectivity.gateway(on: observedPath, port: port)
+        let testedLink = link
+        let testedPath = observedPath
+        let token = generation
+        connectivity.gateway(on: testedPath, port: port) { [weak self] check in
+            guard check.outcome == .connected, testedLink.network != nil else { return }
+            Task { [weak self] in
+                guard let self else { return }
+                let confirmed = await provider.sample()
+                guard token == generation, authorized, !sleeping, loop != nil,
+                      confirmed.state == .connected, confirmed.network == testedLink.network,
+                      confirmed.bssid == testedLink.bssid, link.network == testedLink.network,
+                      link.bssid == testedLink.bssid, observedPath == testedPath
+                else { return }
+                history.recordGateway(check, on: confirmed, at: .now)
+            }
+        }
     }
 
     func checkEndpoint(_ url: URL) {
@@ -277,24 +297,28 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
         }
 
         let updated = engine.evaluate(NetworkSnapshot(link: link, identifiersAvailable: authorized, date: .now),
-                                      freshScan: scan, policy: policy)
+                                      freshScan: scan, policy: policy,
+                                      profiles: history.snapshot.performanceProfiles ?? PerformanceProfiles())
         if decision != updated {
             decision = updated
             let kind: ConnectionHistory.Event.Kind
             var improvement: Int?
             var observations: Int?
+            var basis: RecommendationBasis?
             switch updated {
             case .waiting: kind = .waiting
             case .stay: kind = .stayed
             case .evaluating(_, let count):
                 kind = .evaluating
                 observations = count
-            case .recommend(_, let gain):
+            case .recommend(_, let gain, let evidence):
                 kind = .recommended
                 improvement = gain
+                basis = evidence
             }
             history.append(ConnectionHistory.Event(date: .now, kind: kind, summary: updated.explanation,
-                                                   improvement: improvement, observations: observations))
+                                                   improvement: improvement, observations: observations,
+                                                   recommendationBasis: basis))
         }
     }
 

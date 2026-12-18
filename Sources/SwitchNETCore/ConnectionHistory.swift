@@ -31,15 +31,17 @@ public struct ConnectionHistory: Codable, Equatable, Sendable {
         public let improvement: Int?
         public let observations: Int?
         public let connectivity: ConnectivityCheck?
+        public let recommendationBasis: RecommendationBasis?
 
         public init(date: Date, kind: Kind, summary: String, improvement: Int? = nil, observations: Int? = nil,
-                    connectivity: ConnectivityCheck? = nil) {
+                    connectivity: ConnectivityCheck? = nil, recommendationBasis: RecommendationBasis? = nil) {
             self.date = date
             self.kind = kind
             self.summary = summary
             self.improvement = improvement
             self.observations = observations
             self.connectivity = connectivity
+            self.recommendationBasis = recommendationBasis
         }
     }
 
@@ -50,7 +52,9 @@ public struct ConnectionHistory: Codable, Equatable, Sendable {
     public private(set) var events: [Event] = []
     public private(set) var performanceProfiles: PerformanceProfiles?
 
-    public init() {}
+    public init(performanceProfiles: PerformanceProfiles? = nil) {
+        self.performanceProfiles = performanceProfiles
+    }
 
     public mutating func append(_ measurement: Measurement) {
         measurements.append(measurement)
@@ -70,6 +74,11 @@ public struct ConnectionHistory: Codable, Equatable, Sendable {
         guard link.state == .connected, link.network != nil else { return }
         if performanceProfiles == nil { performanceProfiles = PerformanceProfiles() }
         performanceProfiles?.record(link, at: date)
+    }
+
+    public mutating func recordGateway(_ check: ConnectivityCheck, on link: Link, at date: Date) {
+        if performanceProfiles == nil { performanceProfiles = PerformanceProfiles() }
+        performanceProfiles?.recordGateway(check, on: link, at: date)
     }
 
     /// The current run may have captured events before the archive finished loading.
@@ -128,6 +137,7 @@ public struct DiagnosticReport: Encodable, Sendable {
         let improvement: Int?
         let observations: Int?
         let connectivity: ConnectivityCheck?
+        let recommendationBasis: RecommendationBasis?
     }
 
     private let schemaVersion = 1
@@ -149,7 +159,7 @@ public struct DiagnosticReport: Encodable, Sendable {
         }
         events = history.events.map {
             Event(date: $0.date, kind: $0.kind, improvement: $0.improvement, observations: $0.observations,
-                  connectivity: $0.connectivity)
+                  connectivity: $0.connectivity, recommendationBasis: $0.recommendationBasis)
         }
     }
 

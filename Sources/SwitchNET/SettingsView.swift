@@ -98,11 +98,26 @@ struct SettingsView: View {
 
     private var switching: some View {
         Section("Recommendation thresholds") {
+            Picker("Optimization profile", selection: $model.policy.optimizationProfile) {
+                ForEach(OptimizationProfile.allCases) { Text($0.rawValue).tag($0) }
+            }
+            Text(profileEvidence)
+                .font(.callout)
+                .foregroundStyle(.secondary)
             adjustment("Sample interval", $model.policy.sampleInterval, 2 ... 30, "s")
             adjustment("Base scan interval", $model.policy.scanInterval, 10 ... 120, "s")
             adjustment("Weak signal threshold", $model.policy.weakThreshold, -90 ... -45, "dBm")
-            adjustment("Minimum improvement", $model.policy.minimumImprovement, 3 ... 30, "dB")
+            adjustment("Weak-link signal margin", $model.policy.minimumImprovement, 3 ... 30, "dB")
             adjustment("Candidate stability", $model.policy.stability, 5 ... 120, "s")
+        }
+    }
+
+    private var profileEvidence: String {
+        switch model.policy.optimizationProfile {
+        case .balanced: "Combines PHY rate, gateway TCP timing and signal stability when available."
+        case .bandwidth: "Uses observed PHY rates as evidence of Wi-Fi link performance."
+        case .latency: "Uses previous gateway TCP checks on the same port."
+        case .reliability: "Uses variation in previously observed signal-to-noise ratio."
         }
     }
 

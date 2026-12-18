@@ -19,8 +19,8 @@ final class ConnectivityChecks {
         self.history = history
     }
 
-    func gateway(on path: NWPath?, port: NWEndpoint.Port) {
-        run(.gateway, port: port.rawValue) {
+    func gateway(on path: NWPath?, port: NWEndpoint.Port, didFinish: @escaping @MainActor (ConnectivityCheck) -> Void) {
+        run(.gateway, port: port.rawValue, didFinish: didFinish) {
             await ConnectivityProbes.gateway(on: path, port: port)
         }
     }
@@ -42,6 +42,7 @@ final class ConnectivityChecks {
     }
 
     private func run(_ target: ConnectivityCheck.Target, port: UInt16? = nil,
+                     didFinish: (@MainActor (ConnectivityCheck) -> Void)? = nil,
                      operation: @escaping @Sendable () async -> ConnectivityCheck) {
         guard task == nil else { return }
         running = target
@@ -66,6 +67,7 @@ final class ConnectivityChecks {
             }
             history.append(ConnectionHistory.Event(date: .now, kind: .connectivityCheck, summary: result.summary,
                                                    connectivity: result))
+            didFinish?(result)
         }
     }
 }

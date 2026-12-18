@@ -30,7 +30,9 @@ Open **Settings → Connectivity** to test the Wi-Fi gateway on TCP port 443 or 
 
 ## Performance estimates
 
-**Settings → Networks** shows estimated Wi-Fi potential for nearby saved alternatives. It labels scan RSSI, advertised capabilities and previously observed PHY rates separately. SwitchNET collects performance profiles during normal use and retains them locally until cleared with connection history. Internet throughput remains unknown. Estimates are displayed alongside the prototype's Monitor Only recommendations as the performance-aware policy is developed.
+**Settings → Networks** shows estimated Wi-Fi potential for nearby saved alternatives. It labels scan RSSI, advertised capabilities and previously observed PHY rates separately. SwitchNET collects performance profiles during normal use and retains them locally until cleared with connection history.
+
+Choose **Balanced**, **Bandwidth**, **Latency** or **Reliability** in **Settings → Switching**. Recommendations use evidence of a performance advantage that lasts over multiple scans. Bandwidth uses PHY link-rate history as a proxy. Latency compares successful TCP gateway checks on the same port. Reliability uses historical signal-to-noise stability. Measured internet throughput, round-trip latency and packet loss remain unavailable in this build.
 
 ## Project notes
 

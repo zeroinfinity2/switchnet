@@ -51,7 +51,8 @@ struct ConnectionHistoryTests {
         var history = ConnectionHistory()
         history.append(ConnectionHistory.Measurement(date: sampleDate, rssi: -71, noise: -94, channel: 44))
         history.append(ConnectionHistory.Event(date: sampleDate, kind: .recommended,
-                                                summary: "Office SSID (00:11:22:33:44:55) gained 12 dB", improvement: 12))
+                                                summary: "Office SSID (00:11:22:33:44:55) gained 12 dB", improvement: 12,
+                                                recommendationBasis: .phyRate))
         let report = DiagnosticReport(history: history, appVersion: "0.2.0", operatingSystem: "Test OS",
                                       simulation: true, exportedAt: sampleDate)
         let data = try report.encoded()
@@ -60,6 +61,7 @@ struct ConnectionHistoryTests {
         let measurements = try #require(output["measurements"] as? [[String: Any]])
         #expect(events.first?["kind"] as? String == "recommended")
         #expect(events.first?["improvement"] as? Int == 12)
+        #expect(events.first?["recommendationBasis"] as? String == "phyRate")
         #expect(events.first?["summary"] == nil)
         #expect(measurements.first?["noise"] as? Int == -94)
         let text = String(decoding: data, as: UTF8.self)
