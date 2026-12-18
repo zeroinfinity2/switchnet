@@ -1,0 +1,144 @@
+import Foundation
+import SwitchNETCore
+import Testing
+
+struct SwitchingEngineTests {
+    private let current = NetworkID(ssid: Data("Current".utf8), security: 4)
+    private let alternative = NetworkID(ssid: Data("Alternative".utf8), security: 4)
+    private let origin = Date(timeIntervalSinceReferenceDate: 1000)
+    private var policy = SwitchingPolicy()
+
+    private func snapshot(_ time: Double, rssi: Int = -75, state: RadioState = .connected,
+                          network: NetworkID? = nil, authorized: Bool = true) -> NetworkSnapshot {
+        let link = Link(state: state, network: state == .connected ? network ?? current : nil,
+                        signal: Signal(rssi: state == .connected ? rssi : nil))
+        return NetworkSnapshot(link: link, identifiersAvailable: authorized, date: origin.addingTimeInterval(time))
+    }
+
+    private func scan(_ rssi: Int = -55, known: Bool = true, bssid: String? = "ap-1") -> Scan {
+        Scan(known: known ? [alternative] : [], nearby: [
+            Candidate(network: alternative, bssid: bssid, signal: Signal(rssi: rssi, noise: -94))
+        ])
+    }
+
+    @Test func strongerCandidateNeedsTwoFreshObservationsAcrossTenSeconds() {
+        var engine = SwitchingEngine()
+        #expect(engine.evaluate(snapshot(0), freshScan: scan(), policy: policy) == .evaluating(alternative, 1))
+        #expect(engine.evaluate(snapshot(10), policy: policy) == .evaluating(alternative, 1))
+        #expect(engine.evaluate(snapshot(10), freshScan: scan(), policy: policy) ==
+            .recommend(alternative, improvement: 20))
+    }
+
+    @Test func marginalImprovementCannotQualify() {
+        var engine = SwitchingEngine()
+        for time in [0.0, 10, 20] {
+            #expect(engine.evaluate(snapshot(time), freshScan: scan(-69), policy: policy) ==
+                .stay("No eligible saved network has a sufficient signal advantage."))
+        }
+    }
+
+    @Test func fluctuatingCandidateRestartsItsObservationWindow() {
+        var engine = SwitchingEngine()
+        _ = engine.evaluate(snapshot(0), freshScan: scan(), policy: policy)
+        _ = engine.evaluate(snapshot(5), freshScan: scan(-74), policy: policy)
+        #expect(engine.evaluate(snapshot(10), freshScan: scan(), policy: policy) == .evaluating(alternative, 1))
+    }
+
+    @Test func healthyCurrentLinkStaysConnected() {
+        var engine = SwitchingEngine()
+        #expect(engine.evaluate(snapshot(0, rssi: -55), freshScan: scan(-40), policy: policy) ==
+            .stay("Current connection has a healthy signal."))
+    }
+
+    @Test func currentSignalIsSmoothed() {
+        var engine = SwitchingEngine()
+        _ = engine.evaluate(snapshot(0, rssi: -55), policy: policy)
+        #expect(engine.evaluate(snapshot(5, rssi: -75), freshScan: scan(-40), policy: policy) ==
+            .stay("Current connection has a healthy signal."))
+    }
+
+    @Test func duplicateTimestampAndChangingAccessPointsCannotEstablishStability() {
+        var engine = SwitchingEngine()
+        _ = engine.evaluate(snapshot(0), freshScan: scan(), policy: policy)
+        #expect(engine.evaluate(snapshot(0), freshScan: scan(), policy: policy) == .evaluating(alternative, 1))
+        #expect(engine.evaluate(snapshot(10), freshScan: scan(bssid: "ap-2"), policy: policy) ==
+            .evaluating(alternative, 1))
+    }
+
+    @Test func staleObservationsReset() {
+        var engine = SwitchingEngine()
+        _ = engine.evaluate(snapshot(0), freshScan: scan(), policy: policy)
+        #expect(engine.evaluate(snapshot(30), freshScan: scan(), policy: policy) == .evaluating(alternative, 1))
+    }
+
+    @Test func lostConnectionBypassesSwitchCooldown() {
+        var engine = SwitchingEngine()
+        engine.lastSuccessfulSwitch = origin
+        #expect(engine.evaluate(snapshot(5), freshScan: scan(), policy: policy) ==
+            .stay("Switching cooldown active."))
+        _ = engine.evaluate(snapshot(10, state: .disconnected), freshScan: scan(), policy: policy)
+        #expect(engine.evaluate(snapshot(20, state: .disconnected), freshScan: scan(), policy: policy) ==
+            .recommend(alternative, improvement: nil))
+    }
+
+    @Test func failedCandidateRemainsInCooldown() {
+        var engine = SwitchingEngine()
+        engine.lastFailure[alternative] = origin
+        _ = engine.evaluate(snapshot(0), freshScan: scan(), policy: policy)
+        #expect(engine.evaluate(snapshot(10), freshScan: scan(), policy: policy) ==
+            .stay("No eligible saved network has a sufficient signal advantage."))
+        _ = engine.evaluate(snapshot(120), freshScan: scan(), policy: policy)
+        #expect(engine.evaluate(snapshot(130), freshScan: scan(), policy: policy) ==
+            .recommend(alternative, improvement: 20))
+    }
+
+    @Test func exclusionAndUnknownProfilesSuppressRecommendations() {
+        var engine = SwitchingEngine()
+        var policy = policy
+        _ = engine.evaluate(snapshot(0), freshScan: scan(), policy: policy)
+        policy.excluded.insert(alternative)
+        #expect(engine.evaluate(snapshot(10), freshScan: scan(), policy: policy) ==
+            .stay("No eligible saved network has a sufficient signal advantage."))
+        policy.excluded.removeAll()
+        #expect(engine.evaluate(snapshot(20), freshScan: scan(known: false), policy: policy) ==
+            .stay("No eligible saved network has a sufficient signal advantage."))
+    }
+
+    @Test func manualChangeAllowsNewConnectionToSettle() {
+        var engine = SwitchingEngine()
+        _ = engine.evaluate(snapshot(0), freshScan: scan(), policy: policy)
+        let other = NetworkID(ssid: Data("Manual".utf8), security: 4)
+        #expect(engine.evaluate(snapshot(10, network: other), freshScan: scan(), policy: policy) ==
+            .stay("The connection changed. Allowing it time to settle."))
+    }
+
+    @Test func wifiOffAndPermissionLossClearEvidence() {
+        var engine = SwitchingEngine()
+        _ = engine.evaluate(snapshot(0), freshScan: scan(), policy: policy)
+        #expect(engine.evaluate(snapshot(5, state: .disabled), policy: policy) == .waiting("Wi-Fi is off."))
+        #expect(engine.evaluate(snapshot(10), freshScan: scan(), policy: policy) == .evaluating(alternative, 1))
+        #expect(engine.evaluate(snapshot(15, authorized: false), policy: policy) ==
+            .waiting("Waiting for macOS to provide Wi-Fi identifiers."))
+        #expect(engine.evaluate(snapshot(20), freshScan: scan(), policy: policy) == .evaluating(alternative, 1))
+    }
+
+    @Test func redactedBssidCannotConfirmStability() {
+        var engine = SwitchingEngine()
+        #expect(engine.evaluate(snapshot(0), freshScan: scan(bssid: nil), policy: policy) ==
+            .waiting("Access point identifiers are unavailable for stability checks."))
+    }
+
+    @Test func sleepInvalidationRequiresFreshEvidenceAfterWake() {
+        var engine = SwitchingEngine()
+        _ = engine.evaluate(snapshot(0), freshScan: scan(), policy: policy)
+        engine.invalidateScan()
+        #expect(engine.evaluate(snapshot(10), freshScan: scan(), policy: policy) == .evaluating(alternative, 1))
+    }
+
+    @Test func mockProviderIsDeterministicAndReadOnly() async throws {
+        let mock: any WiFiProvider = MockWiFiProvider(scenario: .fluctuating)
+        #expect(await mock.sample().network?.name == "Home_5G")
+        #expect(try await mock.scan().nearby.first?.signal.rssi == -56)
+        #expect(try await mock.scan().nearby.first?.signal.rssi == -72)
+    }
+}
