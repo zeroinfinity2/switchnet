@@ -32,6 +32,7 @@ Open **Settings → Connectivity** to test the Wi-Fi gateway on TCP port 443 or 
 
 - [Roadmap](ROADMAP.md)
 - [Architecture](ARCHITECTURE.md)
+- [Switching specification](docs/switching-specification.md)
 - [Changelog](CHANGELOG.md)
 - [macOS API feasibility](docs/macOS-api-findings.md)
 - [Testing](docs/testing.md)

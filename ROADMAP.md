@@ -6,7 +6,7 @@ Build the native accessory app with current link metrics, optional menu bar text
 
 ## v0.2.0 · Connectivity and diagnostics
 
-Persistent bounded history, diagnostic export, logging preferences and on-demand gateway and HTTPS checks are implemented. Validate live probes, including local network permissions and behavior under a VPN. Add local-only network designation, network priorities, preferences and notifications. Verify launch at login across supported macOS releases.
+Persistent bounded history, diagnostic export, logging preferences and on-demand gateway and HTTPS checks are implemented. Validate live probes, including local network permissions and behavior under a VPN. Add persistent per-SSID and per-BSSID performance profiles, metric provenance and simulated candidate estimates. Add local-only network designation, network priorities, preferences and notifications. Verify launch at login across supported macOS releases.
 
 ## v0.3.0 · Controlled association
 
@@ -14,7 +14,7 @@ Proceed once saved credential reuse, authorization behavior, and rollback have b
 
 ## v1.0.0 · Automatic switching
 
-Ship Automatic, Monitor Only, Stay Connected and timed or indefinite Paused modes. Make Monitor Only the installation default. Verify recovery, failure cooldown, transitions across sleep, manual changes, VPN behavior and degraded connectivity. Exercise the full policy on supported hardware before enabling automatic association.
+Ship Automatic, Monitor Only, Stay Connected and timed or indefinite Paused modes. Make Monitor Only the installation default. Verify recovery, failure cooldown, transitions across sleep, manual changes, VPN behavior and degraded connectivity. Before enabling automatic association, implement and validate the [performance-aware switching specification](docs/switching-specification.md), including all four optimization profiles, on supported hardware.
 
 ## Additional platforms
 
