@@ -2,6 +2,12 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+signing_identity="${SWITCHNET_SIGN_IDENTITY:-}"
+if [[ -z "$signing_identity" ]]; then
+    signing_identity="$(git config --local --get switchnet.signingIdentity 2>/dev/null || true)"
+fi
+signing_identity="${signing_identity:--}"
+
 # All dependencies are local. Keep build and compiler caches within the checkout.
 mkdir -p .build
 export CLANG_MODULE_CACHE_PATH="$PWD/.build/module-cache"
@@ -12,6 +18,6 @@ bundle="$PWD/.build/SwitchNET.app"
 mkdir -p "$bundle/Contents/MacOS"
 install -m 755 "$bin/SwitchNET" "$bundle/Contents/MacOS/SwitchNET"
 install -m 644 App/Info.plist "$bundle/Contents/Info.plist"
-codesign --force --sign "${SWITCHNET_SIGN_IDENTITY:--}" "$bundle"
+codesign --force --sign "$signing_identity" "$bundle"
 codesign --verify --strict "$bundle"
 printf '%s\n' "$bundle"

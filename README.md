@@ -16,7 +16,19 @@ Click the SwitchNET icon in the menu bar. The default simulation starts at −74
 
 Quit SwitchNET before relaunching in a different mode or rebuilding the bundle. Launch with `open .build/SwitchNET.app` for live monitoring. Use **Allow Wi-Fi Identification** in the popover to request Location Services. Before authorization, the app can display available link metrics and Wi-Fi route state.
 
-The local build uses ad hoc signing by default. Set `SWITCHNET_SIGN_IDENTITY` to an available signing identity for repeatable permission testing. Rebuilding an ad hoc signed app can affect how macOS recognizes its permission grant.
+### Keep Wi-Fi identification across builds
+
+The local build uses ad hoc signing by default. For a stable identity across rebuilds, use a consistent Apple Development certificate and keep the SwitchNET bundle identifier. A free Apple Account can create the certificate through its Personal Team in Xcode. Open **Xcode → Settings → Accounts**, sign in, select the team, then choose **Manage Certificates → + → Apple Development**. [Apple's certificate setup guide](https://developer.apple.com/documentation/xcode/sharing-your-teams-signing-certificates)
+
+Find the certificate fingerprint and pin it for this checkout:
+
+```sh
+security find-identity -v -p codesigning
+git config --local switchnet.signingIdentity "<Apple Development certificate fingerprint>"
+./scripts/build-app.sh
+```
+
+Grant Location Services from the signed app once. To override the checkout's identity for one build, set `SWITCHNET_SIGN_IDENTITY`. If you replace the certificate, update the checkout's setting before rebuilding.
 
 ## History and diagnostics
 
