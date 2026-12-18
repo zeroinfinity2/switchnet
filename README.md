@@ -24,6 +24,10 @@ Live monitoring keeps the most recent 2,160 signal measurements and 300 events o
 
 Use **Export Diagnostics** in History or Advanced to save signal measurements and event categories as JSON. The export omits network names, access point identifiers and local event descriptions. Local history can show the names of networks you connected to.
 
+## Connectivity checks
+
+Open **Settings → Connectivity** to test the Wi-Fi gateway on TCP port 443 or 80, or enter an HTTPS URL to send one HEAD request over the system route. A refused TCP port may be closed on a working gateway. An endpoint response or timeout applies to that endpoint. These checks run on demand and their results appear in History. Diagnostic exports include the results and durations and omit the gateway address and endpoint URL.
+
 ## Project notes
 
 - [Roadmap](ROADMAP.md)

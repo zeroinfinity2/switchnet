@@ -21,7 +21,7 @@ public struct ConnectionHistory: Codable, Equatable, Sendable {
     public struct Event: Codable, Equatable, Identifiable, Sendable {
         public enum Kind: String, Codable, Sendable {
             case connected, disconnected, sleep, wake, routeAvailable, routeUnavailable
-            case scanFailed, scanRecovered, waiting, stayed, evaluating, recommended
+            case scanFailed, scanRecovered, waiting, stayed, evaluating, recommended, connectivityCheck
         }
 
         public var id = UUID()
@@ -30,13 +30,16 @@ public struct ConnectionHistory: Codable, Equatable, Sendable {
         public let summary: String
         public let improvement: Int?
         public let observations: Int?
+        public let connectivity: ConnectivityCheck?
 
-        public init(date: Date, kind: Kind, summary: String, improvement: Int? = nil, observations: Int? = nil) {
+        public init(date: Date, kind: Kind, summary: String, improvement: Int? = nil, observations: Int? = nil,
+                    connectivity: ConnectivityCheck? = nil) {
             self.date = date
             self.kind = kind
             self.summary = summary
             self.improvement = improvement
             self.observations = observations
+            self.connectivity = connectivity
         }
     }
 
@@ -112,6 +115,7 @@ public struct DiagnosticReport: Encodable, Sendable {
         let kind: ConnectionHistory.Event.Kind
         let improvement: Int?
         let observations: Int?
+        let connectivity: ConnectivityCheck?
     }
 
     private let schemaVersion = 1
@@ -132,7 +136,8 @@ public struct DiagnosticReport: Encodable, Sendable {
             Measurement(date: $0.date, rssi: $0.rssi, noise: $0.noise, channel: $0.channel, rate: $0.rate)
         }
         events = history.events.map {
-            Event(date: $0.date, kind: $0.kind, improvement: $0.improvement, observations: $0.observations)
+            Event(date: $0.date, kind: $0.kind, improvement: $0.improvement, observations: $0.observations,
+                  connectivity: $0.connectivity)
         }
     }
 

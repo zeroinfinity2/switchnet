@@ -1,0 +1,68 @@
+import Foundation
+
+public struct ConnectivityCheck: Codable, Equatable, Sendable {
+    public enum Target: String, Codable, Sendable {
+        case gateway, httpsEndpoint
+
+        public var label: String {
+            switch self {
+            case .gateway: "Wi-Fi gateway"
+            case .httpsEndpoint: "HTTPS endpoint"
+            }
+        }
+    }
+
+    public enum Outcome: Codable, Equatable, Sendable {
+        case connected
+        case portRefused
+        case httpStatus(Int)
+        case timedOut
+        case noGateway
+        case localNetworkDenied
+        case failed
+        case cancelled
+    }
+
+    public let target: Target
+    public let outcome: Outcome
+    public let milliseconds: Int?
+    public let tcpPort: UInt16?
+
+    public init(target: Target, outcome: Outcome, milliseconds: Int? = nil, tcpPort: UInt16? = nil) {
+        self.target = target
+        self.outcome = outcome
+        self.milliseconds = milliseconds
+        self.tcpPort = tcpPort
+    }
+
+    public var summary: String {
+        let result: String
+        switch outcome {
+        case .connected: result = "TCP connected"
+        case .portRefused: result = "TCP port refused the connection"
+        case .httpStatus(let status): result = "HTTP \(status)"
+        case .timedOut: result = "check timed out"
+        case .noGateway: result = "no IP gateway found on the Wi-Fi path"
+        case .localNetworkDenied: result = "macOS denied local network access"
+        case .failed:
+            result = target == .gateway ? "TCP connection failed" : "no HTTPS response received"
+        case .cancelled: result = "check cancelled"
+        }
+        let duration = milliseconds.map { " (\($0) ms)" } ?? ""
+        let port = tcpPort.map { " on port \($0)" } ?? ""
+        return "\(target.label)\(port): \(result)\(duration)."
+    }
+
+    public static func endpointURL(from input: String) -> URL? {
+        let address = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !address.isEmpty,
+              let components = URLComponents(string: address),
+              components.scheme?.lowercased() == "https",
+              let host = components.host, !host.isEmpty,
+              components.user == nil, components.password == nil,
+              components.query == nil, components.fragment == nil,
+              components.port.map({ (1 ... 65_535).contains($0) }) ?? true
+        else { return nil }
+        return components.url
+    }
+}

@@ -4,6 +4,7 @@
 
 - Persist a bounded connection history across live app launches, including signal measurements, route changes, scan failures and wake events.
 - Add local diagnostic JSON export, adjustable system logging verbosity and a history reset.
+- Add on-demand Wi-Fi gateway TCP and HTTPS endpoint checks with separate history and diagnostic results.
 
 ## 0.1.0 · Prototype
 

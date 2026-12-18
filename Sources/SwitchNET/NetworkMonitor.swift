@@ -47,6 +47,7 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
 
     let mock: Bool
     let history: HistoryStore
+    let connectivity: ConnectivityChecks
     @ObservationIgnored var onStatusChange: (() -> Void)?
     @ObservationIgnored private let provider: any WiFiProvider
     @ObservationIgnored private let location: CLLocationManager?
@@ -59,10 +60,13 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
     @ObservationIgnored private var lastIdentity: NetworkID?
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var refreshing = false
+    @ObservationIgnored private var observedPath: NWPath?
 
     init(scenario: MockWiFiProvider.Scenario?) {
         mock = scenario != nil
-        history = HistoryStore(persistent: scenario == nil)
+        let history = HistoryStore(persistent: scenario == nil)
+        self.history = history
+        connectivity = ConnectivityChecks(simulation: scenario != nil, history: history)
         if let scenario {
             provider = MockWiFiProvider(scenario: scenario)
             location = nil
@@ -86,6 +90,18 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
 
     var authorized: Bool {
         mock || authorization == .authorizedAlways
+    }
+
+    var canCheckConnectivity: Bool { !sleeping && link.state == .connected && connectivity.running == nil }
+
+    func checkGateway(port: UInt16) {
+        guard canCheckConnectivity, let port = NWEndpoint.Port(rawValue: port) else { return }
+        connectivity.gateway(on: observedPath, port: port)
+    }
+
+    func checkEndpoint(_ url: URL) {
+        guard canCheckConnectivity else { return }
+        connectivity.endpoint(url)
     }
 
     var stateIcon: String {
@@ -114,6 +130,7 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
         loop?.cancel()
         loop = nil
         route?.cancel()
+        connectivity.invalidate()
         generation += 1
     }
 
@@ -122,6 +139,10 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
             let available = path.status == .satisfied
             Task { @MainActor [weak self] in
                 guard let self, loop != nil else { return }
+                if let observedPath, observedPath.status != path.status || observedPath.gateways != path.gateways {
+                    connectivity.invalidate()
+                }
+                observedPath = path
                 let text = available ? "Wi-Fi route available" : "Wi-Fi route unavailable"
                 guard self.path != text else { return }
                 self.path = text
@@ -139,6 +160,7 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
     func setSleeping(_ value: Bool) {
         guard loop != nil else { return }
         sleeping = value
+        connectivity.invalidate()
         generation += 1
         engine = SwitchingEngine()
         known = []
@@ -191,7 +213,11 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
         }
         let sample = await provider.sample()
         guard token == generation else { return }
-        link = authorized ? sample : Link(state: sample.state, signal: sample.signal, rate: sample.rate)
+        let updatedLink = authorized ? sample : Link(state: sample.state, signal: sample.signal, rate: sample.rate)
+        if link.state != updatedLink.state || link.network != updatedLink.network || link.bssid != updatedLink.bssid {
+            connectivity.invalidate()
+        }
+        link = updatedLink
         if let rssi = link.signal.rssi {
             history.append(ConnectionHistory.Measurement(date: .now, rssi: rssi, noise: link.signal.noise,
                                                           channel: link.signal.channel, rate: link.rate))

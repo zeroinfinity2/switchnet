@@ -6,7 +6,7 @@ Build the native accessory app with current link metrics, optional menu bar text
 
 ## v0.2.0 · Connectivity and diagnostics
 
-Persistent bounded history, diagnostic export and logging preferences are implemented on `feature/diagnostics`. Next, add opt-in local gateway and internet probes with candidate-independent endpoint failure handling. Measure local IP reachability separately from internet health and support local-only networks. Investigate VPN detection and the behavior when its status is unknown. Add network priority and preference controls and notifications. Verify launch at login across supported macOS releases.
+Persistent bounded history, diagnostic export, logging preferences and on-demand gateway and HTTPS checks are implemented. Validate live probes, including local network permissions and behavior under a VPN. Add local-only network designation, network priorities, preferences and notifications. Verify launch at login across supported macOS releases.
 
 ## v0.3.0 · Controlled association
 

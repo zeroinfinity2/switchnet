@@ -15,5 +15,7 @@
     <string>SwitchNET uses Location Services to read Wi-Fi network names and access point identifiers. It does not collect your physical location.</string>
     <key>NSLocationWhenInUseUsageDescription</key>
     <string>SwitchNET uses Location Services to identify the current and nearby saved Wi-Fi networks.</string>
+    <key>NSLocalNetworkUsageDescription</key>
+    <string>SwitchNET uses local network access for connectivity checks you run from Settings.</string>
 </dict>
 </plist>

@@ -34,6 +34,8 @@ struct SettingsView: View {
     @State private var loginError: String?
     @State private var confirmingReset = false
     @State private var confirmingHistoryClear = false
+    @State private var gatewayPort: UInt16 = 443
+    @State private var endpointAddress = ""
 
     var body: some View {
         HStack(spacing: 0) {
@@ -124,7 +126,7 @@ struct SettingsView: View {
         }
     }
 
-    private var connectivity: some View {
+    @ViewBuilder private var connectivity: some View {
         Section("Wi-Fi status") {
             LabeledContent("Route", value: model.path)
             LabeledContent("Signal-to-noise ratio", value: model.link.signal.snr.map { "\($0) dB" } ?? "Unavailable")
@@ -134,6 +136,39 @@ struct SettingsView: View {
                     Button(model.authorization == .notDetermined ? "Allow Wi-Fi Identification" : "Open Location Settings",
                            action: model.requestLocation)
                 }
+            }
+        }
+        Section("Wi-Fi gateway check") {
+            Picker("TCP port", selection: $gatewayPort) {
+                Text("443").tag(UInt16(443))
+                Text("80").tag(UInt16(80))
+            }
+            .disabled(model.connectivity.running != nil)
+            Button(model.connectivity.running == .gateway ? "Checking Gateway…" : "Check Gateway") {
+                model.checkGateway(port: gatewayPort)
+            }
+            .disabled(!model.canCheckConnectivity)
+            if let result = model.connectivity.gatewayResult {
+                Text(result.summary).foregroundStyle(.secondary)
+            }
+        }
+        Section("HTTPS endpoint check") {
+            TextField("Endpoint URL", text: $endpointAddress, prompt: Text("https://example.com"))
+                .disabled(model.connectivity.running != nil)
+                .onChange(of: endpointAddress) { model.connectivity.clearEndpointResult() }
+            let endpoint = ConnectivityCheck.endpointURL(from: endpointAddress)
+            if !endpointAddress.isEmpty, endpoint == nil {
+                Text("Enter an HTTPS URL without credentials, query parameters or a fragment.")
+                    .foregroundStyle(.secondary)
+            }
+            Button(model.connectivity.running == .httpsEndpoint ? "Checking Endpoint…" : "Check Endpoint") {
+                if let endpoint { model.checkEndpoint(endpoint) }
+            }
+            .disabled(!model.canCheckConnectivity || endpoint == nil)
+            Text(model.mock ? "Checks use simulated responses." : "Sends one HEAD request over the system route, which can use a VPN.")
+                .foregroundStyle(.secondary)
+            if let result = model.connectivity.endpointResult {
+                Text(result.summary).foregroundStyle(.secondary)
             }
         }
     }

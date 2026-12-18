@@ -10,6 +10,8 @@ The packaged application built, passed `plutil` and strict local code-signature 
 
 Three additional Swift Testing cases cover history retention when restoring an archive, reopening and clearing the local file, and diagnostic export without local descriptions or network identifiers. A macOS preview with simulated Wi-Fi data and a scratch archive displayed the history chart, saved a JSON report through the Save dialog, and retained existing observations while flushing a new measurement on normal quit.
 
+Connectivity tests cover HTTPS URL validation, reading earlier event archives, and exporting gateway and endpoint results separately. A simulator smoke test verified a successful gateway connection and an HTTP 503 endpoint response, separate history events, and cancellation on sleep. The live Wi-Fi path reported one IP gateway. Active probes on real networks and behavior across Local Network permission states remain pending.
+
 ## Simulated app
 
 ```sh
