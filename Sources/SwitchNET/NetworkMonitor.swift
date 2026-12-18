@@ -1,0 +1,242 @@
+#if os(macOS)
+import AppKit
+import CoreLocation
+import Network
+import Observation
+import OSLog
+import SwitchNETCore
+
+@MainActor @Observable
+final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
+    enum MenuText: String, CaseIterable, Identifiable {
+        case icon = "Icon only", rssi = "Signal strength", ssid = "Network name"
+        var id: Self { self }
+    }
+
+    struct Measurement: Identifiable {
+        let id = UUID()
+        let date: Date
+        let rssi: Int
+    }
+
+    private(set) var link = Link(state: .unavailable)
+    private(set) var known: [Candidate] = []
+    private(set) var savedProfiles: Set<NetworkID> = []
+    private(set) var measurements: [Measurement] = []
+    private(set) var events: [String] = []
+    private(set) var decision: Decision = .waiting("Waiting for Wi-Fi data.")
+    private(set) var scanError: String?
+    private(set) var scanning = false
+    private(set) var path = "Checking Wi-Fi route"
+    private(set) var authorization: CLAuthorizationStatus = .notDetermined
+    private(set) var sleeping = false
+
+    var policy: SwitchingPolicy {
+        didSet {
+            defaults.set(try? JSONEncoder().encode(policy), forKey: "policy")
+            engine.invalidateScan()
+            lastScanAttempt = .distantPast
+        }
+    }
+    var menuText: MenuText {
+        didSet {
+            defaults.set(menuText.rawValue, forKey: "menuText")
+            onStatusChange?()
+        }
+    }
+
+    let mock: Bool
+    @ObservationIgnored var onStatusChange: (() -> Void)?
+    @ObservationIgnored private let provider: any WiFiProvider
+    @ObservationIgnored private let location: CLLocationManager?
+    @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private let logger = Logger(subsystem: "local.switchnet", category: "monitor")
+    @ObservationIgnored private let route: NWPathMonitor?
+    @ObservationIgnored private var engine = SwitchingEngine()
+    @ObservationIgnored private var loop: Task<Void, Never>?
+    @ObservationIgnored private var lastScanAttempt = Date.distantPast
+    @ObservationIgnored private var lastIdentity: NetworkID?
+    @ObservationIgnored private var generation = 0
+    @ObservationIgnored private var refreshing = false
+
+    init(scenario: MockWiFiProvider.Scenario?) {
+        mock = scenario != nil
+        if let scenario {
+            provider = MockWiFiProvider(scenario: scenario)
+            location = nil
+            route = nil
+            defaults = UserDefaults(suiteName: "local.switchnet.simulation") ?? .standard
+        } else {
+            provider = MacOSWiFiProvider()
+            location = CLLocationManager()
+            route = NWPathMonitor(requiredInterfaceType: .wifi)
+            defaults = .standard
+        }
+        policy = defaults.data(forKey: "policy")
+            .flatMap { try? JSONDecoder().decode(SwitchingPolicy.self, from: $0) } ?? SwitchingPolicy()
+        menuText = defaults.string(forKey: "menuText").flatMap(MenuText.init(rawValue:)) ?? .icon
+        super.init()
+        location?.delegate = self
+        authorization = location?.authorizationStatus ?? .authorizedAlways
+        if mock { path = "Simulated Wi-Fi route" }
+    }
+
+    var authorized: Bool {
+        mock || authorization == .authorizedAlways
+    }
+
+    var stateIcon: String {
+        if sleeping { return "pause.circle" }
+        if scanError != nil || link.state == .disabled { return "wifi.slash" }
+        if let rssi = link.signal.rssi, link.state == .connected {
+            return Double(rssi) < policy.weakThreshold ? "wifi.exclamationmark" : "wifi"
+        }
+        return "antenna.radiowaves.left.and.right"
+    }
+
+    func start() {
+        guard loop == nil else { return }
+        route?.pathUpdateHandler = { [weak self] path in
+            let text = path.status == .satisfied ? "Wi-Fi route available" : "Wi-Fi route unavailable"
+            Task { @MainActor [weak self] in
+                self?.path = text
+            }
+        }
+        route?.start(queue: DispatchQueue(label: "local.switchnet.path", qos: .utility))
+        loop = Task { [weak self] in
+            while !Task.isCancelled {
+                guard let interval = await self?.tick() else { break }
+                try? await Task.sleep(for: .seconds(interval))
+            }
+        }
+    }
+
+    private func tick() async -> Double {
+        if !sleeping { await refresh() }
+        return policy.sampleInterval
+    }
+
+    func setSleeping(_ value: Bool) {
+        sleeping = value
+        generation += 1
+        engine = SwitchingEngine()
+        known = []
+        savedProfiles = []
+        lastScanAttempt = .distantPast
+        decision = .waiting(value ? "Monitoring suspended during sleep." : "Refreshing after wake.")
+        onStatusChange?()
+        if !sleeping { scanNow() }
+    }
+
+    func scanNow() {
+        lastScanAttempt = .distantPast
+        Task { await refresh() }
+    }
+
+    func requestLocation() {
+        guard let location else { return }
+        if authorization == .notDetermined {
+            NSApp.activate(ignoringOtherApps: true)
+            location.requestWhenInUseAuthorization()
+        } else if !authorized, let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_LocationServices") {
+            NSWorkspace.shared.open(url)
+        }
+    }
+
+    nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        Task { @MainActor [weak self] in
+            guard let self, let status = location?.authorizationStatus, authorization != status else { return }
+            authorization = status
+            generation += 1
+            engine.invalidateScan()
+            known = []
+            savedProfiles = []
+            if !authorized { link = Link(state: link.state, signal: link.signal, rate: link.rate) }
+            onStatusChange?()
+            scanNow()
+        }
+    }
+
+    private func refresh() async {
+        guard !refreshing, !sleeping else { return }
+        refreshing = true
+        let token = generation
+        defer {
+            refreshing = false
+            scanning = false
+            onStatusChange?()
+            if token != generation, !sleeping { scanNow() }
+        }
+        let sample = await provider.sample()
+        guard token == generation else { return }
+        link = authorized ? sample : Link(state: sample.state, signal: sample.signal, rate: sample.rate)
+        if let rssi = link.signal.rssi {
+            measurements.append(Measurement(date: .now, rssi: rssi))
+            if measurements.count > 360 { measurements.removeFirst() }
+        }
+        if let network = link.network, network != lastIdentity {
+            record("Connected to \(network.name).")
+            lastIdentity = network
+            lastScanAttempt = .distantPast
+        }
+        if link.state != .connected, lastIdentity != nil {
+            record("Wi-Fi connection lost.")
+            lastIdentity = nil
+            lastScanAttempt = .distantPast
+        }
+
+        var scan: Scan?
+        if sample.state == .connected || sample.state == .disconnected {
+            if authorized, Date.now.timeIntervalSince(lastScanAttempt) >= scanInterval(for: sample) {
+                scanning = true
+                lastScanAttempt = .now
+                do {
+                    let result = try await provider.scan()
+                    guard token == generation else { return }
+                    scan = result
+                    savedProfiles = result.known
+                    let grouped = Dictionary(grouping: result.nearby.filter {
+                        result.known.contains($0.network) && $0.network.ssid != link.network?.ssid
+                    }, by: \.network)
+                    known = grouped.values.compactMap { items in
+                        items.max { ($0.signal.rssi ?? -200) < ($1.signal.rssi ?? -200) }
+                    }.sorted { ($0.signal.rssi ?? -200) > ($1.signal.rssi ?? -200) }
+                    scanError = nil
+                } catch {
+                    guard token == generation else { return }
+                    let error = error as NSError
+                    logger.error("Wi-Fi scan failed (\(error.domain, privacy: .public), \(error.code))")
+                    scanError = "Wi-Fi scan or saved profile lookup failed."
+                    known = []
+                    savedProfiles = []
+                    engine.invalidateScan()
+                }
+            }
+        } else {
+            scanError = nil
+            known = []
+            savedProfiles = []
+            lastScanAttempt = .distantPast
+        }
+
+        let updated = engine.evaluate(NetworkSnapshot(link: link, identifiersAvailable: authorized, date: .now),
+                                      freshScan: scan, policy: policy)
+        if decision != updated {
+            decision = updated
+            record(updated.explanation)
+        }
+    }
+
+    private func scanInterval(for link: Link) -> Double {
+        guard let rssi = link.signal.rssi, Double(rssi) >= policy.weakThreshold else {
+            return policy.verificationInterval
+        }
+        return Double(rssi) >= policy.weakThreshold + 8 ? policy.scanInterval * 2 : policy.scanInterval
+    }
+
+    private func record(_ text: String) {
+        events.insert(Date.now.formatted(date: .omitted, time: .standard) + "  " + text, at: 0)
+        if events.count > 100 { events.removeLast() }
+    }
+}
+#endif

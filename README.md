@@ -1,0 +1,27 @@
+# SwitchNET
+
+SwitchNET is a native macOS menu bar utility that monitors Wi-Fi and explains when a saved alternative has a sustained signal advantage. This v0.1.0 prototype runs in **Monitor Only** mode. Its Wi-Fi interface supports only reading current connection information and scanning.
+
+## Build and run
+
+The prototype targets Apple Silicon and macOS 14 or later. Use Swift 6 with a recent macOS SDK. Swift 6.3.3 and the macOS 26.5 SDK were used for the first build.
+
+```sh
+./scripts/test.sh
+./scripts/build-app.sh
+open .build/SwitchNET.app --args --mock
+```
+
+Click the SwitchNET icon in the menu bar. The default simulation starts at −74 dBm with a stable −56 dBm alternative. The recommendation appears after fresh scans span at least 10 seconds. Settings and History open separate windows. Simulator settings have their own preferences domain.
+
+Quit SwitchNET before relaunching in a different mode or rebuilding the bundle. Launch with `open .build/SwitchNET.app` for live monitoring. Use **Allow Wi-Fi Identification** in the popover to request Location Services. Before authorization, the app can display available link metrics and Wi-Fi route state.
+
+The local build uses ad hoc signing by default. Set `SWITCHNET_SIGN_IDENTITY` to an available signing identity for repeatable permission testing. Rebuilding an ad hoc signed app can affect how macOS recognizes its permission grant.
+
+## Project notes
+
+- [Roadmap](ROADMAP.md)
+- [Architecture](ARCHITECTURE.md)
+- [Changelog](CHANGELOG.md)
+- [macOS API feasibility](docs/macOS-api-findings.md)
+- [Testing](docs/testing.md)

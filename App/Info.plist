@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleDisplayName</key><string>SwitchNET</string>
+    <key>CFBundleName</key><string>SwitchNET</string>
+    <key>CFBundleExecutable</key><string>SwitchNET</string>
+    <key>CFBundleIdentifier</key><string>local.switchnet.monitor</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleVersion</key><string>1</string>
+    <key>CFBundleShortVersionString</key><string>0.1.0</string>
+    <key>LSMinimumSystemVersion</key><string>14.0</string>
+    <key>LSUIElement</key><true/>
+    <key>NSLocationUsageDescription</key>
+    <string>SwitchNET uses Location Services to read Wi-Fi network names and access point identifiers. It does not collect your physical location.</string>
+    <key>NSLocationWhenInUseUsageDescription</key>
+    <string>SwitchNET uses Location Services to identify the current and nearby saved Wi-Fi networks.</string>
+</dict>
+</plist>
