@@ -27,11 +27,13 @@ struct SettingsView: View {
 
     @Bindable var model: NetworkMonitor
     let showHistory: () -> Void
+    let exportDiagnostics: () -> Void
 
     @State private var selection: Pane? = .general
     @State private var loginStatus: SMAppService.Status = .notRegistered
     @State private var loginError: String?
     @State private var confirmingReset = false
+    @State private var confirmingHistoryClear = false
 
     var body: some View {
         HStack(spacing: 0) {
@@ -136,10 +138,31 @@ struct SettingsView: View {
         }
     }
 
-    private var advanced: some View {
-        Section("Monitoring") {
-            LabeledContent("Session measurements", value: model.measurements.count.formatted())
+    @ViewBuilder private var advanced: some View {
+        Section("Diagnostics") {
+            Picker("System logging", selection: $model.logging) {
+                ForEach(NetworkMonitor.Logging.allCases) { Text($0.rawValue).tag($0) }
+            }
+            Button("Export Diagnostics…", action: exportDiagnostics)
+                .disabled(!model.history.isReady)
+        }
+        Section("Connection history") {
+            LabeledContent("Retained measurements", value: model.history.snapshot.measurements.count.formatted())
             Button("Open Connection History…", action: showHistory)
+            Button("Clear Connection History…") { confirmingHistoryClear = true }
+                .disabled(!model.history.isReady || (
+                    model.history.snapshot.measurements.isEmpty && model.history.snapshot.events.isEmpty
+                    && model.history.storageError == nil
+                ))
+                .confirmationDialog("Clear connection history?", isPresented: $confirmingHistoryClear, titleVisibility: .visible) {
+                    Button("Clear History", role: .destructive) {
+                        Task { await model.history.clear() }
+                    }
+                } message: {
+                    Text("This deletes the retained signal measurements and events.")
+                }
+        }
+        Section("Monitoring") {
             Button("Restore Monitoring Defaults…") { confirmingReset = true }
                 .confirmationDialog("Restore monitoring defaults?", isPresented: $confirmingReset, titleVisibility: .visible) {
                     Button("Restore Defaults", role: .destructive) {

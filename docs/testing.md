@@ -8,6 +8,8 @@ On macOS 26.7.1 with Swift 6.3.3, 15 Swift Testing cases passed. Coverage includ
 
 The packaged application built, passed `plutil` and strict local code-signature verification, and launched as a simulated accessory process. The deployment load command specifies macOS 14.0. OS tests on macOS 14 and 15 remain pending.
 
+Three additional Swift Testing cases cover history retention when restoring an archive, reopening and clearing the local file, and diagnostic export without local descriptions or network identifiers. A macOS preview with simulated Wi-Fi data and a scratch archive displayed the history chart, saved a JSON report through the Save dialog, and retained existing observations while flushing a new measurement on normal quit.
+
 ## Simulated app
 
 ```sh

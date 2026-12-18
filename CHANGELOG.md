@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased · v0.2.0
+
+- Persist a bounded connection history across live app launches, including signal measurements, route changes, scan failures and wake events.
+- Add local diagnostic JSON export, adjustable system logging verbosity and a history reset.
+
 ## 0.1.0 · Prototype
 
 - Added a native macOS menu bar app with Monitor Only recommendations, nearby saved networks, Location Services controls and configurable menu bar text.

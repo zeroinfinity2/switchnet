@@ -13,17 +13,14 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
         var id: Self { self }
     }
 
-    struct Measurement: Identifiable {
-        let id = UUID()
-        let date: Date
-        let rssi: Int
+    enum Logging: String, CaseIterable, Identifiable {
+        case standard = "Standard", detailed = "Detailed"
+        var id: Self { self }
     }
 
     private(set) var link = Link(state: .unavailable)
     private(set) var known: [Candidate] = []
     private(set) var savedProfiles: Set<NetworkID> = []
-    private(set) var measurements: [Measurement] = []
-    private(set) var events: [String] = []
     private(set) var decision: Decision = .waiting("Waiting for Wi-Fi data.")
     private(set) var scanError: String?
     private(set) var scanning = false
@@ -44,8 +41,12 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
             onStatusChange?()
         }
     }
+    var logging: Logging {
+        didSet { defaults.set(logging.rawValue, forKey: "logging") }
+    }
 
     let mock: Bool
+    let history: HistoryStore
     @ObservationIgnored var onStatusChange: (() -> Void)?
     @ObservationIgnored private let provider: any WiFiProvider
     @ObservationIgnored private let location: CLLocationManager?
@@ -61,6 +62,7 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
 
     init(scenario: MockWiFiProvider.Scenario?) {
         mock = scenario != nil
+        history = HistoryStore(persistent: scenario == nil)
         if let scenario {
             provider = MockWiFiProvider(scenario: scenario)
             location = nil
@@ -75,6 +77,7 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
         policy = defaults.data(forKey: "policy")
             .flatMap { try? JSONDecoder().decode(SwitchingPolicy.self, from: $0) } ?? SwitchingPolicy()
         menuText = defaults.string(forKey: "menuText").flatMap(MenuText.init(rawValue:)) ?? .icon
+        logging = defaults.string(forKey: "logging").flatMap(Logging.init(rawValue:)) ?? .standard
         super.init()
         location?.delegate = self
         authorization = location?.authorizationStatus ?? .authorizedAlways
@@ -96,19 +99,36 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
 
     func start() {
         guard loop == nil else { return }
-        route?.pathUpdateHandler = { [weak self] path in
-            let text = path.status == .satisfied ? "Wi-Fi route available" : "Wi-Fi route unavailable"
-            Task { @MainActor [weak self] in
-                self?.path = text
-            }
-        }
-        route?.start(queue: DispatchQueue(label: "local.switchnet.path", qos: .utility))
-        loop = Task { [weak self] in
+        loop = Task { [weak self, history] in
+            await history.restore()
+            guard !Task.isCancelled else { return }
+            self?.startRouteMonitor()
             while !Task.isCancelled {
                 guard let interval = await self?.tick() else { break }
                 try? await Task.sleep(for: .seconds(interval))
             }
         }
+    }
+
+    func stop() {
+        loop?.cancel()
+        loop = nil
+        route?.cancel()
+        generation += 1
+    }
+
+    private func startRouteMonitor() {
+        route?.pathUpdateHandler = { [weak self] path in
+            let available = path.status == .satisfied
+            Task { @MainActor [weak self] in
+                guard let self, loop != nil else { return }
+                let text = available ? "Wi-Fi route available" : "Wi-Fi route unavailable"
+                guard self.path != text else { return }
+                self.path = text
+                record(available ? .routeAvailable : .routeUnavailable, text + ".")
+            }
+        }
+        route?.start(queue: DispatchQueue(label: "local.switchnet.path", qos: .utility))
     }
 
     private func tick() async -> Double {
@@ -117,6 +137,7 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
     }
 
     func setSleeping(_ value: Bool) {
+        guard loop != nil else { return }
         sleeping = value
         generation += 1
         engine = SwitchingEngine()
@@ -124,6 +145,7 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
         savedProfiles = []
         lastScanAttempt = .distantPast
         decision = .waiting(value ? "Monitoring suspended during sleep." : "Refreshing after wake.")
+        record(value ? .sleep : .wake, decision.explanation)
         onStatusChange?()
         if !sleeping { scanNow() }
     }
@@ -158,29 +180,29 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
     }
 
     private func refresh() async {
-        guard !refreshing, !sleeping else { return }
+        guard loop != nil, !refreshing, !sleeping else { return }
         refreshing = true
         let token = generation
         defer {
             refreshing = false
             scanning = false
             onStatusChange?()
-            if token != generation, !sleeping { scanNow() }
+            if token != generation, loop != nil, !sleeping { scanNow() }
         }
         let sample = await provider.sample()
         guard token == generation else { return }
         link = authorized ? sample : Link(state: sample.state, signal: sample.signal, rate: sample.rate)
         if let rssi = link.signal.rssi {
-            measurements.append(Measurement(date: .now, rssi: rssi))
-            if measurements.count > 360 { measurements.removeFirst() }
+            history.append(ConnectionHistory.Measurement(date: .now, rssi: rssi, noise: link.signal.noise,
+                                                          channel: link.signal.channel, rate: link.rate))
         }
         if let network = link.network, network != lastIdentity {
-            record("Connected to \(network.name).")
+            record(.connected, "Connected to \(network.name).")
             lastIdentity = network
             lastScanAttempt = .distantPast
         }
         if link.state != .connected, lastIdentity != nil {
-            record("Wi-Fi connection lost.")
+            record(.disconnected, "Wi-Fi connection lost.")
             lastIdentity = nil
             lastScanAttempt = .distantPast
         }
@@ -201,11 +223,16 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
                     known = grouped.values.compactMap { items in
                         items.max { ($0.signal.rssi ?? -200) < ($1.signal.rssi ?? -200) }
                     }.sorted { ($0.signal.rssi ?? -200) > ($1.signal.rssi ?? -200) }
+                    if scanError != nil { record(.scanRecovered, "Wi-Fi scans resumed.") }
                     scanError = nil
+                    if logging == .detailed {
+                        logger.info("Wi-Fi scan completed with \(result.known.count) saved profiles and \(self.known.count) nearby alternatives.")
+                    }
                 } catch {
                     guard token == generation else { return }
                     let error = error as NSError
                     logger.error("Wi-Fi scan failed (\(error.domain, privacy: .public), \(error.code))")
+                    if scanError == nil { record(.scanFailed, "Wi-Fi scan or saved profile lookup failed.") }
                     scanError = "Wi-Fi scan or saved profile lookup failed."
                     known = []
                     savedProfiles = []
@@ -223,7 +250,21 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
                                       freshScan: scan, policy: policy)
         if decision != updated {
             decision = updated
-            record(updated.explanation)
+            let kind: ConnectionHistory.Event.Kind
+            var improvement: Int?
+            var observations: Int?
+            switch updated {
+            case .waiting: kind = .waiting
+            case .stay: kind = .stayed
+            case .evaluating(_, let count):
+                kind = .evaluating
+                observations = count
+            case .recommend(_, let gain):
+                kind = .recommended
+                improvement = gain
+            }
+            history.append(ConnectionHistory.Event(date: .now, kind: kind, summary: updated.explanation,
+                                                   improvement: improvement, observations: observations))
         }
     }
 
@@ -234,9 +275,8 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
         return Double(rssi) >= policy.weakThreshold + 8 ? policy.scanInterval * 2 : policy.scanInterval
     }
 
-    private func record(_ text: String) {
-        events.insert(Date.now.formatted(date: .omitted, time: .standard) + "  " + text, at: 0)
-        if events.count > 100 { events.removeLast() }
+    private func record(_ kind: ConnectionHistory.Event.Kind, _ summary: String) {
+        history.append(ConnectionHistory.Event(date: .now, kind: kind, summary: summary))
     }
 }
 #endif

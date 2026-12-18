@@ -1,6 +1,6 @@
 # SwitchNET
 
-SwitchNET is a native macOS menu bar utility that monitors Wi-Fi and explains when a saved alternative has a sustained signal advantage. This v0.1.0 prototype runs in **Monitor Only** mode. Its Wi-Fi interface supports only reading current connection information and scanning.
+SwitchNET is a native macOS menu bar utility that monitors Wi-Fi and explains when a saved alternative has a sustained signal advantage. The current build runs in **Monitor Only** mode. Its Wi-Fi interface reads current connection information and scans for saved alternatives.
 
 ## Build and run
 
@@ -17,6 +17,12 @@ Click the SwitchNET icon in the menu bar. The default simulation starts at −74
 Quit SwitchNET before relaunching in a different mode or rebuilding the bundle. Launch with `open .build/SwitchNET.app` for live monitoring. Use **Allow Wi-Fi Identification** in the popover to request Location Services. Before authorization, the app can display available link metrics and Wi-Fi route state.
 
 The local build uses ad hoc signing by default. Set `SWITCHNET_SIGN_IDENTITY` to an available signing identity for repeatable permission testing. Rebuilding an ad hoc signed app can affect how macOS recognizes its permission grant.
+
+## History and diagnostics
+
+Live monitoring keeps the most recent 2,160 signal measurements and 300 events on this Mac. Open **History** in the popover to view the chart and events across launches. **Settings → Advanced** contains the history reset and system logging controls. Simulation keeps its history in memory.
+
+Use **Export Diagnostics** in History or Advanced to save signal measurements and event categories as JSON. The export omits network names, access point identifiers and local event descriptions. Local history can show the names of networks you connected to.
 
 ## Project notes
 

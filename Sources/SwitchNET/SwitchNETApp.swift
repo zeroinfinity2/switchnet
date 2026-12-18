@@ -1,8 +1,10 @@
 #if os(macOS)
 import AppKit
 import Charts
+import CoreFoundation
 import SwiftUI
 import SwitchNETCore
+import UniformTypeIdentifiers
 
 @main
 struct SwitchNETApp {
@@ -53,6 +55,21 @@ final class MenuBarController: NSObject, NSApplicationDelegate {
     @objc private func sleep() { model.setSleeping(true) }
     @objc private func wake() { model.setSleeping(false) }
 
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        model.stop()
+        guard let save = model.history.saveOnQuit() else { return .terminateNow }
+        Task.detached {
+            await save.value
+            // AppKit spins a modal run loop while waiting for the termination reply.
+            let runLoop = CFRunLoopGetMain()
+            CFRunLoopPerformBlock(runLoop, RunLoop.Mode.modalPanel.rawValue as CFString) {
+                MainActor.assumeIsolated { sender.reply(toApplicationShouldTerminate: true) }
+            }
+            CFRunLoopWakeUp(runLoop)
+        }
+        return .terminateLater
+    }
+
     @objc private func togglePopover() {
         guard let button = status.button else { return }
         if popover.isShown {
@@ -79,14 +96,47 @@ final class MenuBarController: NSObject, NSApplicationDelegate {
         if settings == nil {
             settings = window("SwitchNET Settings", SettingsView(model: model, showHistory: { [weak self] in
                 self?.showHistory()
+            }, exportDiagnostics: { [weak self] in
+                self?.exportDiagnostics()
             }))
         }
         show(settings)
     }
 
     private func showHistory() {
-        if history == nil { history = window("Connection History", HistoryView(model: model)) }
+        if history == nil {
+            history = window("Connection History", HistoryView(store: model.history, exportDiagnostics: { [weak self] in
+                self?.exportDiagnostics()
+            }))
+        }
         show(history)
+    }
+
+    private func exportDiagnostics() {
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.json]
+        panel.nameFieldStringValue = "SwitchNET Diagnostics.json"
+        panel.message = "Export signal measurements and event categories. Network names and identifiers are omitted."
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        let report = DiagnosticReport(
+            history: model.history.snapshot,
+            appVersion: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "Development",
+            operatingSystem: ProcessInfo.processInfo.operatingSystemVersionString,
+            simulation: model.mock
+        )
+        Task {
+            do {
+                try await Task.detached(priority: .utility) {
+                    try report.encoded().write(to: url, options: .atomic)
+                }.value
+            } catch {
+                let alert = NSAlert()
+                alert.alertStyle = .warning
+                alert.messageText = "Couldn’t export diagnostics"
+                alert.informativeText = error.localizedDescription
+                alert.runModal()
+            }
+        }
     }
 
     private func window(_ title: String, _ content: some View) -> NSWindow {
@@ -106,15 +156,25 @@ final class MenuBarController: NSObject, NSApplicationDelegate {
 }
 
 private struct HistoryView: View {
-    let model: NetworkMonitor
+    let store: HistoryStore
+    let exportDiagnostics: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Signal Strength").font(.headline)
-            if model.measurements.isEmpty {
+            HStack {
+                Text("Signal Strength").font(.headline)
+                Spacer()
+                Button("Export Diagnostics…", action: exportDiagnostics)
+                    .disabled(!store.isReady)
+            }
+            if let error = store.storageError {
+                Label(error, systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(.secondary)
+            }
+            if store.snapshot.measurements.isEmpty {
                 Text("Waiting for measurements.").foregroundStyle(.secondary)
             } else {
-                Chart(model.measurements) { measurement in
+                Chart(store.snapshot.measurements) { measurement in
                     PointMark(x: .value("Time", measurement.date), y: .value("Signal (dBm)", measurement.rssi))
                         .symbolSize(11)
                 }
@@ -123,9 +183,15 @@ private struct HistoryView: View {
                 .frame(height: 150)
                 .accessibilityLabel("Wi-Fi signal history in dBm")
             }
-            Text("Session Events").font(.headline)
-            List(Array(model.events.enumerated()), id: \.offset) { _, message in
-                Text(message).textSelection(.enabled)
+            Text("Connection Events").font(.headline)
+            List(store.snapshot.events.reversed()) { event in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(event.summary).textSelection(.enabled)
+                    Text(event.date, format: .dateTime.month(.abbreviated).day().hour().minute().second())
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.vertical, 2)
             }
         }
         .padding()
