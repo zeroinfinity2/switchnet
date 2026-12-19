@@ -50,6 +50,8 @@ In **Settings → Networks**, expand a saved network to set its priority, mark i
 
 To receive an alert for a new recommendation, enable **Recommendation notifications** under **Settings → General** and approve macOS notifications when asked. SwitchNET limits alerts to one every 30 minutes across launches. The notification omits network names. Click it to open Connection History.
 
+Use **Send Test Notification** in General to check delivery. The test uses its own notification and leaves the recommendation cooldown intact. You can also launch a closed app with `open .build/SwitchNET.app --args --test-notification` to send a test and open Settings.
+
 ## Project notes
 
 - [Roadmap](ROADMAP.md)

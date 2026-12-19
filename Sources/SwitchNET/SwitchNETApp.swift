@@ -52,6 +52,17 @@ final class MenuBarController: NSObject, NSApplicationDelegate, UNUserNotificati
         notifications.addObserver(self, selector: #selector(wake), name: NSWorkspace.didWakeNotification, object: nil)
         updateStatus()
         model.start()
+        if ProcessInfo.processInfo.arguments.contains("--test-notification") {
+            showSettings()
+            model.recommendationNotifications.sendTest()
+            Task {
+                while model.recommendationNotifications.sendingTest {
+                    try? await Task.sleep(for: .milliseconds(100))
+                }
+                print(model.recommendationNotifications.testStatus ?? "Test notification unavailable.")
+                fflush(stdout)
+            }
+        }
     }
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification)

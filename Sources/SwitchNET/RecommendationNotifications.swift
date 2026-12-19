@@ -19,6 +19,8 @@ final class RecommendationNotifications {
     private(set) var permission: Permission = .undetermined
     private(set) var requesting = false
     private(set) var requestFailed = false
+    private(set) var sendingTest = false
+    private(set) var testStatus: String?
 
     @ObservationIgnored private let center: UNUserNotificationCenter?
     @ObservationIgnored private let defaults: UserDefaults
@@ -67,6 +69,33 @@ final class RecommendationNotifications {
                 catch { requestFailed = true }
             }
             await refreshPermission()
+        }
+    }
+
+    func sendTest() {
+        guard let center, !sendingTest, !requesting else { return }
+        sendingTest = true
+        testStatus = nil
+        Task {
+            defer { sendingTest = false }
+            do {
+                let settings = await center.notificationSettings()
+                if settings.authorizationStatus == .notDetermined {
+                    _ = try await center.requestAuthorization(options: [.alert])
+                }
+                await refreshPermission()
+                guard permission == .available else {
+                    testStatus = "Allow SwitchNET in System Settings → Notifications, then try again."
+                    return
+                }
+                let content = UNMutableNotificationContent()
+                content.title = "SwitchNET test notification"
+                content.body = "Notifications are working. Click to open Connection History."
+                try await center.add(UNNotificationRequest(identifier: "switchnet.test", content: content, trigger: nil))
+                testStatus = "Test sent. Check your banners or Notification Center."
+            } catch {
+                testStatus = "Couldn’t send the test notification."
+            }
         }
     }
 

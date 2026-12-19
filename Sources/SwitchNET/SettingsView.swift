@@ -101,6 +101,13 @@ struct SettingsView: View {
             }))
             .toggleStyle(.switch)
             .disabled(!notifications.available || notifications.requesting)
+            Button(notifications.sendingTest ? "Sending…" : "Send Test Notification") {
+                notifications.sendTest()
+            }
+            .disabled(!notifications.available || notifications.requesting || notifications.sendingTest)
+            if let status = notifications.testStatus {
+                Text(status).foregroundStyle(.secondary)
+            }
             if notifications.requestFailed {
                 Text("Couldn’t request permission.")
                     .foregroundStyle(.secondary)
