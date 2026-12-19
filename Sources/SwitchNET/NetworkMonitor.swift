@@ -188,7 +188,7 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
         sleeping = value
         connectivity.invalidate()
         generation += 1
-        engine = SwitchingEngine()
+        engine.suspend()
         nearbyAccessPoints = []
         savedProfiles = []
         lastScanAttempt = .distantPast

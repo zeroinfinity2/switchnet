@@ -46,6 +46,8 @@ Open **Settings → Connectivity** to test the Wi-Fi gateway on TCP port 443 or 
 
 Choose **Balanced**, **Bandwidth**, **Latency** or **Reliability** in **Settings → Switching**. Recommendations use evidence of a performance advantage that lasts over multiple scans. Bandwidth uses PHY link-rate history as a proxy. Latency compares successful TCP gateway checks on the same port. Reliability uses historical signal-to-noise stability. Measured internet throughput, round-trip latency and packet loss remain unavailable in this build.
 
+In **Settings → Networks**, expand a saved network to set its priority, mark it **Local only**, or exclude it. Priority favors a network when qualified alternatives have comparable performance. Recommendations stay within the current connection’s use. During recovery, SwitchNET uses the last identified connection in the current run, or **General use** if there is no such connection.
+
 ## Project notes
 
 - [Roadmap](ROADMAP.md)

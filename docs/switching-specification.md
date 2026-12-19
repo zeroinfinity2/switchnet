@@ -25,6 +25,8 @@ For an unconnected candidate, estimate expected performance from its frequency b
 
 Offer configurable optimization profiles for **Bandwidth**, **Latency**, **Reliability** and **Balanced** performance. Weight measured or estimated throughput for Bandwidth, latency and jitter for Latency, and packet loss, dropouts and stability for Reliability. Balanced considers all three. Honor user preferences and exclusions in every profile.
 
+Keep recommendations within the user-assigned use of the current connection. Apply priority after a candidate qualifies on evidence, with enough weight to favor a preference when performance is comparable.
+
 Protect healthy, high-performing connections with confidence weighting, hysteresis and a switching penalty. Switching must require a sustained advantage under the selected profile after accounting for uncertainty and the expected cost of leaving the current connection. Stronger RSSI alone must never justify leaving a healthy connection. Build candidate history from ordinary use and passive scans. Never repeatedly disconnect a healthy connection to benchmark alternatives.
 
 ## Acceptance scenarios

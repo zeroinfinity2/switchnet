@@ -14,6 +14,8 @@ Connectivity tests cover HTTPS URL validation, reading earlier event archives, a
 
 Performance tests verify separate histories for access points sharing an SSID, lower-confidence SSID fallback, expiry of old evidence, unknown performance when only RSSI is available, and archive compatibility. Optimization tests verify that presets can rank equally strong signals differently, a healthy link needs stronger performance evidence, and HTTPS failures or mismatched gateway ports do not influence latency comparisons. A simulator smoke test changed optimization profiles and verified that the monitor changed the recommendation evidence and attributed a gateway sample to the current access point. Live calibration and measured internet performance remain pending.
 
+Saved-network preference tests cover Local only isolation, recovery after sleep and Wi-Fi power changes, manual network changes, priority when performance is close, exclusion and evidence requirements, and compatibility with earlier settings. A simulation smoke test verified that changing either saved-network use refreshed the monitor's recommendation.
+
 ## Simulated app
 
 ```sh

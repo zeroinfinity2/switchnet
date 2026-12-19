@@ -6,7 +6,7 @@ Build the native accessory app with current link metrics, optional menu bar text
 
 ## v0.2.0 · Connectivity and diagnostics
 
-Persistent bounded history, diagnostic export, logging preferences and on-demand gateway and HTTPS checks are implemented. Monitor Only collects per-SSID and per-BSSID link observations, displays evidence-labeled estimates and uses four optimization profiles for recommendations. Validate live probes and calibrate recommendation thresholds on representative hardware. Add local-only network designation, network priorities, preferences and notifications. Verify launch at login across supported macOS releases.
+Persistent bounded history, diagnostic export, logging preferences and on-demand gateway and HTTPS checks are implemented. Monitor Only collects per-SSID and per-BSSID link observations, displays evidence-labeled estimates and uses four optimization profiles, saved-network priorities and local-only designations for recommendations. Validate live probes and calibrate recommendation thresholds on representative hardware. Add recommendation notifications and verify launch at login across supported macOS releases.
 
 ## v0.3.0 · Controlled association
 

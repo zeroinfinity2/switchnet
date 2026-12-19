@@ -7,6 +7,7 @@
 - Add on-demand Wi-Fi gateway TCP and HTTPS endpoint checks with separate history and diagnostic results.
 - Retain per-network and per-access-point observations and display evidence-labeled Wi-Fi potential estimates for saved alternatives.
 - Add four Monitor Only optimization profiles and use recent performance evidence to qualify and explain recommendations.
+- Add saved-network priorities and Local only recommendations that preserve network use during recovery.
 
 ## 0.1.0 · Prototype
 

@@ -122,28 +122,21 @@ struct SettingsView: View {
     }
 
     @ViewBuilder private var networks: some View {
-        Section("Include in recommendations") {
+        Section("Saved networks") {
             if model.savedProfiles.isEmpty {
                 Text("Saved profiles appear after a successful scan.")
                     .foregroundStyle(.secondary)
             }
             ForEach(model.savedProfiles.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending },
                     id: \.self) { network in
-                Toggle(network.name, isOn: Binding(
-                    get: { !model.policy.excluded.contains(network) },
-                    set: { included in
-                        if included { model.policy.excluded.remove(network) }
-                        else { model.policy.excluded.insert(network) }
-                    }
-                ))
-                .accessibilityLabel("Recommend \(network.name)")
+                networkSettings(for: network)
             }
         }
         Section("Nearby Wi-Fi performance") {
             let candidates = model.nearbyAccessPoints.filter { !model.policy.excluded.contains($0.network) }
                 .sorted { ($0.signal.rssi ?? -200) > ($1.signal.rssi ?? -200) }
             if candidates.isEmpty {
-                Text("Estimates appear after a scan finds an eligible saved alternative.")
+                Text("Estimates appear after a scan finds a saved alternative with recommendations enabled.")
                     .foregroundStyle(.secondary)
             } else {
                 let profiles = model.history.snapshot.performanceProfiles ?? PerformanceProfiles()
@@ -152,6 +145,49 @@ struct SettingsView: View {
                 }
             }
         }
+    }
+
+    private func networkSettings(for network: NetworkID) -> some View {
+        let excluded = model.policy.excluded.contains(network)
+        let preference = model.policy.preference(for: network)
+        return DisclosureGroup {
+            Toggle("Include in recommendations", isOn: Binding(
+                get: { !model.policy.excluded.contains(network) },
+                set: { included in
+                    if included { model.policy.excluded.remove(network) }
+                    else { model.policy.excluded.insert(network) }
+                }
+            ))
+            .accessibilityLabel("Include \(network.name) in recommendations")
+            Picker("Network use", selection: networkPreference(\.purpose, for: network)) {
+                ForEach(NetworkPreference.Purpose.allCases) { Text($0.rawValue).tag($0) }
+            }
+            .help("Recommendations stay within the current network’s use, including after a brief disconnection.")
+            Picker("Priority", selection: networkPreference(\.priority, for: network)) {
+                ForEach(NetworkPreference.Priority.allCases) { Text($0.rawValue).tag($0) }
+            }
+            .help("Priority favors saved networks with comparable performance.")
+        } label: {
+            LabeledContent(network.name) {
+                if excluded {
+                    Text("Excluded").foregroundStyle(.secondary)
+                } else {
+                    Text("\(preference.purpose.rawValue) · \(preference.priority.rawValue)")
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
+    private func networkPreference<Value>(_ keyPath: WritableKeyPath<NetworkPreference, Value>,
+                                          for network: NetworkID) -> Binding<Value> {
+        Binding(get: {
+            model.policy.preference(for: network)[keyPath: keyPath]
+        }, set: { value in
+            var preference = model.policy.preference(for: network)
+            preference[keyPath: keyPath] = value
+            model.policy.setPreference(preference, for: network)
+        })
     }
 
     @ViewBuilder private var connectivity: some View {
@@ -234,7 +270,7 @@ struct SettingsView: View {
                         model.menuText = .icon
                     }
                 } message: {
-                    Text("This resets scan intervals, recommendation thresholds, network exclusions and menu bar display.")
+                    Text("This resets scan intervals, optimization settings, saved-network preferences and menu bar display.")
                 }
         }
     }

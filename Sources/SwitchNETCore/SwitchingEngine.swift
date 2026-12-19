@@ -1,5 +1,38 @@
 import Foundation
 
+public struct NetworkPreference: Codable, Equatable, Sendable {
+    public enum Purpose: String, Codable, CaseIterable, Identifiable, Sendable {
+        case general = "General use"
+        case localOnly = "Local only"
+
+        public var id: Self { self }
+    }
+
+    public enum Priority: String, Codable, CaseIterable, Identifiable, Sendable {
+        case low = "Low"
+        case normal = "Normal"
+        case preferred = "Preferred"
+
+        public var id: Self { self }
+
+        fileprivate var rankingAdjustment: Double {
+            switch self {
+            case .low: -0.035
+            case .normal: 0
+            case .preferred: 0.035
+            }
+        }
+    }
+
+    public var purpose: Purpose
+    public var priority: Priority
+
+    public init(purpose: Purpose = .general, priority: Priority = .normal) {
+        self.purpose = purpose
+        self.priority = priority
+    }
+}
+
 public struct SwitchingPolicy: Codable, Equatable, Sendable {
     public var sampleInterval: Double = 5
     public var scanInterval: Double = 30
@@ -10,6 +43,7 @@ public struct SwitchingPolicy: Codable, Equatable, Sendable {
     public var failureCooldown: Double = 120
     public var excluded: Set<NetworkID> = []
     private var selectedProfile: OptimizationProfile?
+    private var networkPreferences: [NetworkID: NetworkPreference]?
 
     public var optimizationProfile: OptimizationProfile {
         get { selectedProfile ?? .balanced }
@@ -17,6 +51,16 @@ public struct SwitchingPolicy: Codable, Equatable, Sendable {
     }
 
     public init() {}
+
+    public func preference(for network: NetworkID) -> NetworkPreference {
+        networkPreferences?[network] ?? NetworkPreference()
+    }
+
+    public mutating func setPreference(_ preference: NetworkPreference, for network: NetworkID) {
+        var preferences = networkPreferences ?? [:]
+        preferences[network] = preference == NetworkPreference() ? nil : preference
+        networkPreferences = preferences.isEmpty ? nil : preferences
+    }
 
     public var verificationInterval: Double { min(scanInterval, 10) }
 }
@@ -50,7 +94,7 @@ public struct SwitchingEngine: Sendable {
     private var currentPHYRate: Double?
     private var currentID: NetworkID?
     private var currentBSSID: String?
-    private var wasConnected = false
+    private var lastConnectedNetwork: NetworkID?
     private var lastChange: Date?
     private var candidates: [Candidate] = []
     private var lastScan: Date?
@@ -67,6 +111,14 @@ public struct SwitchingEngine: Sendable {
         lastScan = nil
     }
 
+    public mutating func suspend() {
+        invalidateScan()
+        currentID = nil
+        currentBSSID = nil
+        currentRSSI = nil
+        currentPHYRate = nil
+    }
+
     public mutating func evaluate(
         _ snapshot: NetworkSnapshot, freshScan: Scan? = nil, policy: SwitchingPolicy,
         profiles: PerformanceProfiles = PerformanceProfiles()
@@ -76,29 +128,29 @@ public struct SwitchingEngine: Sendable {
         if let lastPolicy, lastPolicy != policy { invalidateScan() }
         lastPolicy = policy
         guard link.state == .connected || link.state == .disconnected else {
-            self = Self()
+            suspend()
             return .waiting(link.state == .disabled ? "Wi-Fi is off." : "Wi-Fi interface unavailable.")
         }
         guard snapshot.identifiersAvailable, link.state != .connected || link.network != nil else {
-            invalidateScan()
-            currentRSSI = nil
-            currentPHYRate = nil
+            suspend()
             return .waiting("Waiting for macOS to provide Wi-Fi identifiers.")
         }
 
         let connected = link.state == .connected
-        if !connected && wasConnected { invalidateScan() }
+        if !connected && currentID != nil { suspend() }
         if connected && (link.network != currentID || link.bssid != currentBSSID) {
-            if wasConnected, link.network != currentID { lastChange = now }
+            if let lastConnectedNetwork, link.network != lastConnectedNetwork { lastChange = now }
             if currentID != nil || lastScan != nil { invalidateScan() }
             currentRSSI = nil
             currentPHYRate = nil
         }
-        currentID = link.network
-        currentBSSID = link.bssid
-        wasConnected = connected
-        currentRSSI = link.signal.rssi.map { smooth(currentRSSI, Double($0)) }
-        currentPHYRate = link.rate.flatMap { $0.isFinite && $0 > 0 ? smooth(currentPHYRate, $0) : nil }
+        if connected {
+            currentID = link.network
+            currentBSSID = link.bssid
+            lastConnectedNetwork = link.network
+            currentRSSI = link.signal.rssi.map { smooth(currentRSSI, Double($0)) }
+            currentPHYRate = link.rate.flatMap { $0.isFinite && $0 > 0 ? smooth(currentPHYRate, $0) : nil }
+        }
 
         // Allow a full fast-scan interval plus sampling and CoreWLAN completion slack.
         let freshness = policy.verificationInterval + policy.sampleInterval + 5
@@ -124,10 +176,13 @@ public struct SwitchingEngine: Sendable {
             }
         }
 
+        let purpose = lastConnectedNetwork.map { policy.preference(for: $0).purpose } ?? .general
+        let included = candidates.filter { !policy.excluded.contains($0.network) }
+        let samePurpose = included.filter { policy.preference(for: $0.network).purpose == purpose }
         var qualified: [String: Observation] = [:]
-        let ranked = candidates.compactMap { candidate -> (Candidate, Observation, PerformanceComparison)? in
-            guard !policy.excluded.contains(candidate.network),
-                  lastFailure[candidate.network].map({ now.timeIntervalSince($0) >= policy.failureCooldown }) ?? true,
+        let ranked = samePurpose.compactMap { candidate -> (candidate: Candidate, record: Observation,
+                                                           comparison: PerformanceComparison, rank: Double)? in
+            guard lastFailure[candidate.network].map({ now.timeIntervalSince($0) >= policy.failureCooldown }) ?? true,
                   let bssid = candidate.bssid, let rssi = candidate.signal.rssi,
                   signalQualifies(Double(rssi), policy: policy),
                   let comparison = PerformanceComparison.assess(candidate, current: link, currentRate: currentPHYRate,
@@ -152,16 +207,22 @@ public struct SwitchingEngine: Sendable {
             }
             guard signalQualifies(record.rssi, policy: policy) else { return nil }
             qualified[key] = record
-            return (candidate, record, comparison)
+            let priority = policy.preference(for: candidate.network).priority
+            return (candidate, record, comparison, comparison.score + priority.rankingAdjustment)
         }.sorted { left, right in
-            if left.2.score != right.2.score { return left.2.score > right.2.score }
-            if left.1.rssi != right.1.rssi { return left.1.rssi > right.1.rssi }
-            return left.0.network.name < right.0.network.name
+            if left.rank != right.rank { return left.rank > right.rank }
+            if left.record.rssi != right.record.rssi { return left.record.rssi > right.record.rssi }
+            return left.candidate.network.name < right.candidate.network.name
         }
         observations = qualified
 
-        guard let (candidate, record, comparison) = ranked.first else {
-            if candidates.contains(where: { $0.bssid == nil }) {
+        guard let (candidate, record, comparison, _) = ranked.first else {
+            if !included.isEmpty, samePurpose.isEmpty {
+                return .stay(purpose == .localOnly
+                    ? "No nearby saved alternatives are marked Local only."
+                    : "Nearby saved alternatives are marked Local only.")
+            }
+            if samePurpose.contains(where: { $0.bssid == nil }) {
                 return .waiting("Access point identifiers are unavailable for stability checks.")
             }
             if let currentRSSI, currentRSSI >= policy.weakThreshold {
