@@ -27,6 +27,10 @@ Scans completed with the popover closed and the app inactive. During a physical 
 
 Completed scan calls took either roughly 45–55 ms or 3.6 seconds in this run, with differing result counts. The app measures when each call completed. The time of completion does not establish when individual RF observations were made. Verify observation freshness before using repeated scans as evidence for automatic association. Lock-screen behavior, denial and revocation after a grant, and other macOS versions remain untested.
 
+## Live connectivity checks
+
+On December 18, 2026, the production connectivity probes ran in a temporary Apple Development–signed app bundle using SwitchNET's app identity. The Wi-Fi path was available. A gateway connection on TCP port 443 received a refusal after 11 ms. An HTTPS HEAD request to `https://example.com` returned HTTP 200 after 138 ms. The results demonstrate independent gateway-service and endpoint outcomes on this host. The endpoint timing includes request setup and response time and does not measure internet throughput or packet loss. The normal SwitchNET app was restored after the test.
+
 ## Open association questions
 
 - Apple documents a passphrase argument for its personal-network association method and warns that an administrator password may be required. The optional Swift argument alone does not establish saved-credential reuse for secured networks. Public CoreWLAN keychain APIs are a distinct credential-access path with user and system access controls. Silent reuse, behavior with a nil password, and the authorization sequence remain unverified. [Association API](https://developer.apple.com/documentation/corewlan/cwinterface/associate%28to%3Apassword%3A%29)
