@@ -31,6 +31,12 @@ Completed scan calls took either roughly 45–55 ms or 3.6 seconds in this run, 
 
 On December 18, 2026, the production connectivity probes ran in a temporary Apple Development–signed app bundle using SwitchNET's app identity. The Wi-Fi path was available. A gateway connection on TCP port 443 received a refusal after 11 ms. An HTTPS HEAD request to `https://example.com` returned HTTP 200 after 138 ms. The results demonstrate independent gateway-service and endpoint outcomes on this host. The endpoint timing includes request setup and response time and does not measure internet throughput or packet loss. The normal SwitchNET app was restored after the test.
 
+## VPN detection
+
+The public SystemConfiguration connection API exposes status for connection-oriented services and documents limited protocol coverage. SwitchNET queries supported IPSec and PPP VPN services and also inspects up interfaces using `getifaddrs`. Tunnel-name observations are labeled **Possible VPN** because they can belong to other macOS services. Missing observations are labeled **No VPN detected**, with incomplete inspection labeled **VPN status unknown**. The read-only provider returned **Possible VPN** on this Mac. This verifies observation of a tunnel interface, and the VPN application's connected state still needs user confirmation. [Apple connection API](https://developer.apple.com/documentation/systemconfiguration/scnetworkconnection-g7e)
+
+SwitchNET's default behavior pauses recommendations and probes for active or uncertain status. Users can explicitly allow continued recommendations. Real connection/disconnection transitions and coverage of individual third-party VPN clients require further validation.
+
 ## Open association questions
 
 - Apple documents a passphrase argument for its personal-network association method and warns that an administrator password may be required. The optional Swift argument alone does not establish saved-credential reuse for secured networks. Public CoreWLAN keychain APIs are a distinct credential-access path with user and system access controls. Silent reuse, behavior with a nil password, and the authorization sequence remain unverified. [Association API](https://developer.apple.com/documentation/corewlan/cwinterface/associate%28to%3Apassword%3A%29)

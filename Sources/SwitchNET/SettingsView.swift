@@ -219,6 +219,16 @@ struct SettingsView: View {
     }
 
     @ViewBuilder private var connectivity: some View {
+        Section("VPN") {
+            LabeledContent("Status", value: model.vpnStatus.label)
+            Picker("When active or uncertain", selection: $model.policy.vpnBehavior) {
+                ForEach(VPNBehavior.allCases) { Text($0.rawValue).tag($0) }
+            }
+            Text("A tunnel interface can belong to a VPN or another system service. Detection may miss some VPNs.")
+                .foregroundStyle(.secondary)
+            Text("Pausing holds recommendations, alerts and connectivity checks while Wi-Fi monitoring continues.")
+                .foregroundStyle(.secondary)
+        }
         Section("Wi-Fi status") {
             LabeledContent("Route", value: model.path)
             LabeledContent("Signal-to-noise ratio", value: model.link.signal.snr.map { "\($0) dB" } ?? "Unavailable")

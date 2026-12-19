@@ -43,11 +43,17 @@ public struct SwitchingPolicy: Codable, Equatable, Sendable {
     public var failureCooldown: Double = 120
     public var excluded: Set<NetworkID> = []
     private var selectedProfile: OptimizationProfile?
+    private var selectedVPNBehavior: VPNBehavior?
     private var networkPreferences: [NetworkID: NetworkPreference]?
 
     public var optimizationProfile: OptimizationProfile {
         get { selectedProfile ?? .balanced }
         set { selectedProfile = newValue }
+    }
+
+    public var vpnBehavior: VPNBehavior {
+        get { selectedVPNBehavior ?? .pauseRecommendations }
+        set { selectedVPNBehavior = newValue }
     }
 
     public init() {}
@@ -99,6 +105,7 @@ public struct SwitchingEngine: Sendable {
     private var candidates: [Candidate] = []
     private var lastScan: Date?
     private var lastPolicy: SwitchingPolicy?
+    private var lastVPNStatus: VPNStatus?
 
     public var lastSuccessfulSwitch: Date?
     public var lastFailure: [NetworkID: Date] = [:]
@@ -121,12 +128,18 @@ public struct SwitchingEngine: Sendable {
 
     public mutating func evaluate(
         _ snapshot: NetworkSnapshot, freshScan: Scan? = nil, policy: SwitchingPolicy,
-        profiles: PerformanceProfiles = PerformanceProfiles()
+        profiles: PerformanceProfiles = PerformanceProfiles(), vpnStatus: VPNStatus = .notDetected
     ) -> Decision {
         let link = snapshot.link
         let now = snapshot.date
         if let lastPolicy, lastPolicy != policy { invalidateScan() }
         lastPolicy = policy
+        if lastVPNStatus != vpnStatus { invalidateScan() }
+        lastVPNStatus = vpnStatus
+        guard policy.vpnBehavior.allowsRecommendations(status: vpnStatus) else {
+            suspend()
+            return .waiting("\(vpnStatus.label). Recommendations paused by VPN settings.")
+        }
         guard link.state == .connected || link.state == .disconnected else {
             suspend()
             return .waiting(link.state == .disabled ? "Wi-Fi is off." : "Wi-Fi interface unavailable.")

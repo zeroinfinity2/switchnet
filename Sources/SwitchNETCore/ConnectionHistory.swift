@@ -21,7 +21,7 @@ public struct ConnectionHistory: Codable, Equatable, Sendable {
     public struct Event: Codable, Equatable, Identifiable, Sendable {
         public enum Kind: String, Codable, Sendable {
             case connected, disconnected, sleep, wake, routeAvailable, routeUnavailable
-            case scanFailed, scanRecovered, waiting, stayed, evaluating, recommended, connectivityCheck
+            case scanFailed, scanRecovered, waiting, stayed, evaluating, recommended, connectivityCheck, vpnChanged
         }
 
         public var id = UUID()

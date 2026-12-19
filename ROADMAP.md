@@ -10,6 +10,8 @@ Persistent bounded history, diagnostic export, logging preferences and on-demand
 
 ## v0.3.0 · Controlled association
 
+VPN-aware recommendation behavior is implemented in Monitor Only. Validate detection with the VPN clients used on the test Macs before wiring this policy into association.
+
 Proceed once saved credential reuse, authorization behavior, and rollback have been verified on representative macOS versions. Add a separate connection controller, an explicit hardware-test opt-in and manual association for approved candidates. Simulate association failure, local IP failure, endpoint failure, user override and rollback. Verify connection and local IP before accepting a switch. Keep BSSID targeting conditional on repeatable hardware evidence.
 
 ## v1.0.0 · Automatic switching

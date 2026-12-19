@@ -29,12 +29,14 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
     private(set) var path = "Checking Wi-Fi route"
     private(set) var authorization: CLAuthorizationStatus = .notDetermined
     private(set) var sleeping = false
+    private(set) var vpnStatus: VPNStatus = .unknown
 
     var policy: SwitchingPolicy {
         didSet {
             guard policy != oldValue else { return }
             defaults.set(try? JSONEncoder().encode(policy), forKey: "policy")
             engine.invalidateScan()
+            connectivity.invalidate()
             if loop != nil && !sleeping {
                 decision = .waiting("Refreshing recommendations for the updated settings.")
                 scanNow()
@@ -68,6 +70,8 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var refreshing = false
     @ObservationIgnored private var observedPath: NWPath?
+    @ObservationIgnored private let vpnProvider = MacOSVPNProvider()
+    @ObservationIgnored private var vpnGeneration = 0
 
     init(scenario: MockWiFiProvider.Scenario?) {
         mock = scenario != nil
@@ -107,21 +111,27 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
         }.sorted { ($0.signal.rssi ?? -200) > ($1.signal.rssi ?? -200) }
     }
 
-    var canCheckConnectivity: Bool { !sleeping && link.state == .connected && connectivity.running == nil }
+    var canCheckConnectivity: Bool {
+        !sleeping && link.state == .connected && connectivity.running == nil
+            && policy.vpnBehavior.allowsRecommendations(status: vpnStatus)
+    }
 
     func checkGateway(port: UInt16) {
         guard canCheckConnectivity, let port = NWEndpoint.Port(rawValue: port) else { return }
         let testedLink = link
         let testedPath = observedPath
         let token = generation
+        let vpnToken = vpnGeneration
         connectivity.gateway(on: testedPath, port: port) { [weak self] check in
             guard check.outcome == .connected, testedLink.network != nil else { return }
             Task { [weak self] in
                 guard let self else { return }
                 let confirmed = await provider.sample()
+                let confirmedVPN = mock ? VPNStatus.notDetected : await vpnProvider.sample()
                 guard token == generation, authorized, !sleeping, loop != nil,
                       confirmed.state == .connected, confirmed.network == testedLink.network,
-                      confirmed.bssid == testedLink.bssid, link.network == testedLink.network,
+                      confirmed.bssid == testedLink.bssid, vpnToken == vpnGeneration,
+                      vpnStatus == .notDetected, confirmedVPN == .notDetected, link.network == testedLink.network,
                       link.bssid == testedLink.bssid, observedPath == testedPath
                 else { return }
                 history.recordGateway(check, on: confirmed, at: .now)
@@ -191,6 +201,8 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
     func setSleeping(_ value: Bool) {
         guard loop != nil else { return }
         sleeping = value
+        vpnStatus = .unknown
+        vpnGeneration += 1
         connectivity.invalidate()
         generation += 1
         engine.suspend()
@@ -246,7 +258,15 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
             if token != generation, loop != nil, !sleeping { scanNow() }
         }
         let sample = await provider.sample()
+        let vpn = mock ? VPNStatus.notDetected : await vpnProvider.sample()
         guard token == generation else { return }
+        if vpn != vpnStatus {
+            vpnStatus = vpn
+            vpnGeneration += 1
+            connectivity.invalidate()
+            decision = .waiting("Refreshing VPN status.")
+            record(.vpnChanged, vpn.label + ".")
+        }
         let updatedLink = authorized ? sample : Link(state: sample.state, signal: sample.signal, rate: sample.rate)
         if link.state != updatedLink.state || link.network != updatedLink.network || link.bssid != updatedLink.bssid {
             connectivity.invalidate()
@@ -306,7 +326,8 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
 
         let updated = engine.evaluate(NetworkSnapshot(link: link, identifiersAvailable: authorized, date: .now),
                                       freshScan: scan, policy: policy,
-                                      profiles: history.snapshot.performanceProfiles ?? PerformanceProfiles())
+                                      profiles: history.snapshot.performanceProfiles ?? PerformanceProfiles(),
+                                      vpnStatus: vpnStatus)
         if decision != updated {
             decision = updated
             let kind: ConnectionHistory.Event.Kind

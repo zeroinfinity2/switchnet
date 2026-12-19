@@ -38,6 +38,10 @@ Use **Export Diagnostics** in History or Advanced to save signal measurements an
 
 ## Connectivity checks
 
+**Settings → Connectivity → VPN** shows a detected VPN service, a possible tunnel, no VPN detected, or unknown status. SwitchNET checks public service status and interface observations at its normal sampling interval. macOS may create tunnel interfaces for other services, so **Possible VPN** can appear while your VPN app is disconnected.
+
+The default **Pause recommendations** holds recommendations, alerts and active connectivity checks when VPN status is active or uncertain. **Continue recommendations** allows them explicitly. Gateway checks require a Wi-Fi path and HTTPS checks use the system route. Current-link observations continue in both settings. A VPN transition clears candidate stability evidence and cancels outstanding connectivity checks.
+
 Open **Settings → Connectivity** to test the Wi-Fi gateway on TCP port 443 or 80, or enter an HTTPS URL to send one HEAD request over the system route. A refused TCP port may be closed on a working gateway. An endpoint response or timeout applies to that endpoint. These checks run on demand and their results appear in History. Diagnostic exports include the results and durations and omit the gateway address and endpoint URL.
 
 ## Performance estimates
