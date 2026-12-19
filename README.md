@@ -48,6 +48,8 @@ Choose **Balanced**, **Bandwidth**, **Latency** or **Reliability** in **Settings
 
 In **Settings → Networks**, expand a saved network to set its priority, mark it **Local only**, or exclude it. Priority favors a network when qualified alternatives have comparable performance. Recommendations stay within the current connection’s use. During recovery, SwitchNET uses the last identified connection in the current run, or **General use** if there is no such connection.
 
+To receive an alert for a new recommendation, enable **Recommendation notifications** under **Settings → General** and approve macOS notifications when asked. SwitchNET limits alerts to one every 30 minutes across launches. The notification omits network names. Click it to open Connection History.
+
 ## Project notes
 
 - [Roadmap](ROADMAP.md)

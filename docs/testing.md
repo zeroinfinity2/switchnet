@@ -16,6 +16,8 @@ Performance tests verify separate histories for access points sharing an SSID, l
 
 Saved-network preference tests cover Local only isolation, recovery after sleep and Wi-Fi power changes, manual network changes, priority when performance is close, exclusion and evidence requirements, and compatibility with earlier settings. A simulation smoke test verified that changing either saved-network use refreshed the monitor's recommendation.
 
+Recommendation notification tests cover alerting only for a qualified recommendation, ignoring changes to an uninterrupted recommendation and preserving the cooldown across launches. A simulator smoke test confirmed that the simulated service cannot enable or schedule notifications. The permission prompt, banner delivery and click-through require a live signed-bundle test with user consent.
+
 ## Simulated app
 
 ```sh

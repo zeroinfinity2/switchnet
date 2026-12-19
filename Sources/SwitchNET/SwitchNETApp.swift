@@ -5,6 +5,7 @@ import CoreFoundation
 import SwiftUI
 import SwitchNETCore
 import UniformTypeIdentifiers
+import UserNotifications
 
 @main
 struct SwitchNETApp {
@@ -19,7 +20,7 @@ struct SwitchNETApp {
 }
 
 @MainActor
-final class MenuBarController: NSObject, NSApplicationDelegate {
+final class MenuBarController: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
     private let status = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private let popover = NSPopover()
     private var settings: NSWindow?
@@ -35,6 +36,7 @@ final class MenuBarController: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        model.recommendationNotifications.installDelegate(self)
         if let button = status.button {
             button.target = self
             button.action = #selector(togglePopover)
@@ -50,6 +52,15 @@ final class MenuBarController: NSObject, NSApplicationDelegate {
         notifications.addObserver(self, selector: #selector(wake), name: NSWorkspace.didWakeNotification, object: nil)
         updateStatus()
         model.start()
+    }
+
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification)
+        async -> UNNotificationPresentationOptions {
+        [.banner, .list]
+    }
+
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+        await showHistory()
     }
 
     @objc private func sleep() { model.setSleeping(true) }

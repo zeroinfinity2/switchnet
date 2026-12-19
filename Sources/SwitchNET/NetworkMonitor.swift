@@ -21,7 +21,9 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
     private(set) var link = Link(state: .unavailable)
     private(set) var nearbyAccessPoints: [Candidate] = []
     private(set) var savedProfiles: Set<NetworkID> = []
-    private(set) var decision: Decision = .waiting("Waiting for Wi-Fi data.")
+    private(set) var decision: Decision = .waiting("Waiting for Wi-Fi data.") {
+        didSet { recommendationNotifications.observe(decision) }
+    }
     private(set) var scanError: String?
     private(set) var scanning = false
     private(set) var path = "Checking Wi-Fi route"
@@ -52,6 +54,7 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
     let mock: Bool
     let history: HistoryStore
     let connectivity: ConnectivityChecks
+    let recommendationNotifications: RecommendationNotifications
     @ObservationIgnored var onStatusChange: (() -> Void)?
     @ObservationIgnored private let provider: any WiFiProvider
     @ObservationIgnored private let location: CLLocationManager?
@@ -83,6 +86,7 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
             route = NWPathMonitor(requiredInterfaceType: .wifi)
             defaults = .standard
         }
+        recommendationNotifications = RecommendationNotifications(defaults: defaults, simulation: scenario != nil)
         policy = defaults.data(forKey: "policy")
             .flatMap { try? JSONDecoder().decode(SwitchingPolicy.self, from: $0) } ?? SwitchingPolicy()
         menuText = defaults.string(forKey: "menuText").flatMap(MenuText.init(rawValue:)) ?? .icon
@@ -157,6 +161,7 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
         loop = nil
         route?.cancel()
         connectivity.invalidate()
+        recommendationNotifications.cancelDelivery()
         generation += 1
     }
 
@@ -221,7 +226,10 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
             engine.invalidateScan()
             nearbyAccessPoints = []
             savedProfiles = []
-            if !authorized { link = Link(state: link.state, signal: link.signal, rate: link.rate) }
+            if !authorized {
+                link = Link(state: link.state, signal: link.signal, rate: link.rate)
+                decision = .waiting("Waiting for macOS to provide Wi-Fi identifiers.")
+            }
             onStatusChange?()
             scanNow()
         }

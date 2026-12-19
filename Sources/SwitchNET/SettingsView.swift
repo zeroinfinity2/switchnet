@@ -60,13 +60,13 @@ struct SettingsView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .frame(minWidth: 555, idealWidth: 590, minHeight: 310, idealHeight: 350)
-        .onAppear { refreshLoginStatus() }
+        .onAppear { refreshSystemSettings() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            refreshLoginStatus()
+            refreshSystemSettings()
         }
     }
 
-    private var general: some View {
+    @ViewBuilder private var general: some View {
         Section("General") {
             LabeledContent("Default mode", value: "Monitor Only")
             Picker("Menu bar", selection: $model.menuText) {
@@ -91,6 +91,27 @@ struct SettingsView: View {
             if let loginError {
                 Label(loginError, systemImage: "exclamationmark.triangle")
                     .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        Section("Notifications") {
+            let notifications = model.recommendationNotifications
+            Toggle("Recommendation notifications", isOn: Binding(get: { notifications.enabled }, set: { enabled in
+                notifications.setEnabled(enabled)
+            }))
+            .toggleStyle(.switch)
+            .disabled(!notifications.available || notifications.requesting)
+            if notifications.requestFailed {
+                Text("Couldn’t request permission.")
+                    .foregroundStyle(.secondary)
+            }
+            if notifications.enabled, notifications.permission == .undetermined, !notifications.requesting {
+                Button("Allow Notifications…") { notifications.requestPermission() }
+            } else if notifications.enabled, notifications.permission == .blocked {
+                Text("Allow SwitchNET in System Settings → Notifications to receive alerts.")
+                    .foregroundStyle(.secondary)
+            } else if model.mock {
+                Text("Recommendation notifications are available in live monitoring.")
                     .foregroundStyle(.secondary)
             }
         }
@@ -298,6 +319,11 @@ struct SettingsView: View {
 
     private func refreshLoginStatus() {
         if !model.mock { loginStatus = SMAppService.mainApp.status }
+    }
+
+    private func refreshSystemSettings() {
+        refreshLoginStatus()
+        Task { await model.recommendationNotifications.refreshPermission() }
     }
 
     private func setLaunchAtLogin(_ enabled: Bool) {

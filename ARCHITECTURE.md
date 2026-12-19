@@ -10,6 +10,8 @@ The engine models successful-switch and failed-network cooldowns for future exec
 
 Saved-network preferences are keyed by SSID bytes and security type. The engine considers alternatives with the same use as the current or last identified connection in the current app run. It retains that context across sleep, Wi-Fi power changes and disconnections. Priority applies a bounded adjustment after candidate eligibility and performance checks.
 
+Recommendation alerts require opt-in and macOS notification permission. The alert gate treats changes in signal or evidence for an uninterrupted recommendation as the same episode. The app persists the last alert timestamp to enforce a 30-minute cooldown across launches. Alerts omit network identifiers and open Connection History. The simulator has no notification center connection.
+
 The native accessory app uses an `NSStatusItem` and `NSPopover` with SwiftUI views. Local defaults store recommendation settings, display options and system logging verbosity. History retains up to 2,160 signal samples and 300 events. An actor reads and atomically replaces the local archive, with writes batched during monitoring and outstanding changes flushed on a normal quit. Simulation keeps an in-memory history. The app emits scan errors through OSLog using the error domain and code. Detailed logging adds aggregate scan counts.
 
 The local archive can contain network names in event descriptions. Diagnostic export builds a separate JSON report from timestamped signal measurements and structured event categories. It omits local descriptions and network identifiers.
