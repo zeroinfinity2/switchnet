@@ -1,5 +1,19 @@
 import Foundation
 
+public protocol VPNStatusProvider: Sendable {
+    func sample() async -> VPNStatus
+}
+
+public actor MockVPNProvider: VPNStatusProvider {
+    private var status: VPNStatus
+
+    public init(status: VPNStatus = .notDetected) { self.status = status }
+
+    public func sample() -> VPNStatus { status }
+
+    public func setStatus(_ status: VPNStatus) { self.status = status }
+}
+
 public enum VPNStatus: String, Codable, CaseIterable, Sendable {
     case active, possible, notDetected, unknown
 

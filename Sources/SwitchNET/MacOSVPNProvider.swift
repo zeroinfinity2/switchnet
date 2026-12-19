@@ -4,7 +4,7 @@ import Foundation
 import SwitchNETCore
 import SystemConfiguration
 
-struct MacOSVPNProvider: Sendable {
+struct MacOSVPNProvider: VPNStatusProvider {
     private let queue = DispatchQueue(label: "local.switchnet.vpn", qos: .utility)
 
     func sample() async -> VPNStatus {

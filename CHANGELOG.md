@@ -3,6 +3,7 @@
 ## Unreleased · v0.2.0
 
 - Add VPN service and tunnel observation with configurable pausing of recommendations and connectivity checks.
+- Add simulated active, possible and unknown VPN scenarios with a replaceable VPN provider for transition testing.
 
 - Persist a bounded connection history across live app launches, including signal measurements, route changes, scan failures and wake events.
 - Add local diagnostic JSON export, adjustable system logging verbosity and a history reset.

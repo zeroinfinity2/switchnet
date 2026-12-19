@@ -70,11 +70,13 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var refreshing = false
     @ObservationIgnored private var observedPath: NWPath?
-    @ObservationIgnored private let vpnProvider = MacOSVPNProvider()
+    @ObservationIgnored private let vpnProvider: any VPNStatusProvider
     @ObservationIgnored private var vpnGeneration = 0
 
-    init(scenario: MockWiFiProvider.Scenario?) {
+    init(scenario: MockWiFiProvider.Scenario?, vpnProvider: (any VPNStatusProvider)? = nil) {
         mock = scenario != nil
+        self.vpnProvider = vpnProvider ?? scenario.map { MockVPNProvider(status: $0.vpnStatus) }
+            ?? MacOSVPNProvider()
         let history = HistoryStore(persistent: scenario == nil,
                                    simulatedProfiles: scenario == nil ? nil : MockWiFiProvider.exampleProfiles(at: .now))
         self.history = history
@@ -127,7 +129,7 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
             Task { [weak self] in
                 guard let self else { return }
                 let confirmed = await provider.sample()
-                let confirmedVPN = mock ? VPNStatus.notDetected : await vpnProvider.sample()
+                let confirmedVPN = await vpnProvider.sample()
                 guard token == generation, authorized, !sleeping, loop != nil,
                       confirmed.state == .connected, confirmed.network == testedLink.network,
                       confirmed.bssid == testedLink.bssid, vpnToken == vpnGeneration,
@@ -258,7 +260,7 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
             if token != generation, loop != nil, !sleeping { scanNow() }
         }
         let sample = await provider.sample()
-        let vpn = mock ? VPNStatus.notDetected : await vpnProvider.sample()
+        let vpn = await vpnProvider.sample()
         guard token == generation else { return }
         if vpn != vpnStatus {
             vpnStatus = vpn

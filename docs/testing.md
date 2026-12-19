@@ -20,6 +20,8 @@ Saved-network preference tests cover Local only isolation, recovery after sleep 
 
 Five VPN tests cover uncertain observations, default pausing during recovery, an explicit Continue setting, restarting candidate stability after a transition and loading older settings. The read-only detector returned Possible VPN on the development Mac. Live VPN toggling and individual client compatibility remain pending.
 
+A monitor integration smoke test used an injected mock VPN provider to drive transitions while the mock Wi-Fi provider remained connected. It verified cancellation of an in-flight gateway check, blocking of endpoint checks under the pause policy, continued measurements, status refresh after wake, fresh stability observations after VPN exit and resuming recommendations under the Continue policy.
+
 Recommendation notification tests cover alerting only for a qualified recommendation, ignoring changes to an uninterrupted recommendation and preserving the cooldown across launches. A simulator smoke test confirmed that the simulated service cannot enable or schedule notifications. The Apple Development–signed app successfully scheduled a test notification, and the user confirmed that it appeared. Clicking a notification to open History still needs a live check.
 
 ## Simulated app
@@ -29,7 +31,9 @@ Recommendation notification tests cover alerting only for a qualified recommenda
 open .build/SwitchNET.app --args --mock '--scenario=Fluctuating candidate'
 ```
 
-Other scenario values are `Stronger candidate`, `Healthy connection`, `Disconnected`, `Wi-Fi off`, `No saved networks` and `Identifiers unavailable`. Repeat with the default scenario and observe the status, signal history and eventual recommendation. Quit before changing scenarios.
+Other scenario values are `Stronger candidate`, `Healthy connection`, `Disconnected`, `Wi-Fi off`, `No saved networks`, `Identifiers unavailable`, `VPN active`, `Possible VPN` and `VPN status unknown`. Repeat with the default scenario and observe the status, signal history and eventual recommendation. Quit before changing scenarios.
+
+For example, launch with `open .build/SwitchNET.app --args --mock '--scenario=VPN active'`. In Connectivity settings, the default VPN policy should pause recommendations and connectivity checks while measurements continue. Choose Continue recommendations and wait for fresh stability observations. Simulation uses synthetic connectivity responses.
 
 ## Live read-only probe
 

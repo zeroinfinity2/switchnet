@@ -9,6 +9,18 @@ public actor MockWiFiProvider: WiFiProvider {
         case disabled = "Wi-Fi off"
         case empty = "No saved networks"
         case redacted = "Identifiers unavailable"
+        case vpnActive = "VPN active"
+        case vpnPossible = "Possible VPN"
+        case vpnUnknown = "VPN status unknown"
+
+        public var vpnStatus: VPNStatus {
+            switch self {
+            case .vpnActive: .active
+            case .vpnPossible: .possible
+            case .vpnUnknown: .unknown
+            default: .notDetected
+            }
+        }
     }
 
     public let scenario: Scenario
