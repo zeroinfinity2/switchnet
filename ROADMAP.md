@@ -6,7 +6,9 @@ Build the native accessory app with current link metrics, optional menu bar text
 
 ## v0.2.0 · Connectivity and diagnostics
 
-Persistent bounded history, diagnostic export, logging preferences and on-demand gateway and HTTPS checks are implemented. Monitor Only collects per-SSID and per-BSSID link observations, displays evidence-labeled estimates and uses four optimization profiles, saved-network priorities and local-only designations for recommendations. Opt-in recommendation notifications are implemented. Validate live probes and notifications, calibrate recommendation thresholds on representative hardware and verify launch at login across supported macOS releases.
+Code complete. Persistent bounded history, diagnostic export, logging preferences, on-demand and opt-in automatic gateway and HTTPS checks, and passive local IP configuration status are implemented. Local IP status is measured separately from internet checks. Monitor Only collects per-SSID and per-BSSID link observations, displays evidence-labeled estimates and uses four optimization profiles, saved-network priorities and local-only designations for recommendations. Opt-in recommendation notifications and launch at login are implemented.
+
+Release validation remains: the [v0.2.0 checklist](docs/testing.md#v020-release-checklist) covers live automatic checks, notification click-through, launch at login on macOS 26, Local Network denial and threshold calibration. Threshold calibration needs several days of history that includes weak-signal locations. The data collected so far covers about three hours at one strong location. Verification on macOS 14 and 15 needs additional hosts and does not block v0.2.0 on the development Mac.
 
 ## v0.3.0 · Controlled association
 

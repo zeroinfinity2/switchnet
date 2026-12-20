@@ -50,7 +50,11 @@ Use **Export Diagnostics** in History or Advanced to save signal measurements an
 
 The default **Pause recommendations** holds recommendations, alerts and active connectivity checks when VPN status is active or uncertain. **Continue recommendations** allows them explicitly. Gateway checks require a Wi-Fi path and HTTPS checks use the system route. Current-link observations continue in both settings. A VPN transition clears candidate stability evidence and cancels outstanding connectivity checks.
 
+**Settings → Connectivity → Wi-Fi status** shows the Wi-Fi interface's local IP configuration: an address and router, an address without a router, a self-assigned address only, or no address. SwitchNET reads interface addresses passively at each sample and sends no traffic for this. A self-assigned or missing address also appears in the popover and History. It indicates a local problem, such as DHCP failure, independent of internet checks. Diagnostics export the state and address families, never the addresses.
+
 Open **Settings → Connectivity** to test the Wi-Fi gateway on TCP port 443 or 80, or enter an HTTPS URL to send one HEAD request over the system route. A refused TCP port may be closed on a working gateway. An endpoint response or timeout applies to that endpoint. These checks run on demand and their results appear in History. Diagnostic exports include the results and durations and omit the gateway address and endpoint URL.
+
+**Automatic checks** in the same pane are off by default. When enabled, SwitchNET checks the gateway and, if you enter one, an HTTPS endpoint every 5, 15, 30 or 60 minutes while Wi-Fi is connected. Checks wait 30 seconds after a network change, wake or VPN transition, and follow the VPN setting. Their gateway timings supply evidence for the Latency profile. To keep the bounded history useful, an automatic check adds a History event only when its outcome changes.
 
 ## Performance estimates
 

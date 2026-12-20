@@ -31,7 +31,7 @@ Recommendation notification tests cover alerting only for a qualified recommenda
 open .build/SwitchNET.app --args --mock '--scenario=Fluctuating candidate'
 ```
 
-Other scenario values are `Stronger candidate`, `Healthy connection`, `Disconnected`, `Wi-Fi off`, `No saved networks`, `Identifiers unavailable`, `VPN active`, `Possible VPN` and `VPN status unknown`. Repeat with the default scenario and observe the status, signal history and eventual recommendation. Quit before changing scenarios.
+Other scenario values are `Stronger candidate`, `Healthy connection`, `Disconnected`, `Wi-Fi off`, `No saved networks`, `Identifiers unavailable`, `VPN active`, `Possible VPN`, `VPN status unknown` and `Self-assigned address`. Repeat with the default scenario and observe the status, signal history and eventual recommendation. Quit before changing scenarios.
 
 For example, launch with `open .build/SwitchNET.app --args --mock '--scenario=VPN active'`. In Connectivity settings, the default VPN policy should pause recommendations and connectivity checks while measurements continue. Choose Continue recommendations and wait for fresh stability observations. Simulation uses synthetic connectivity responses.
 
@@ -72,3 +72,28 @@ The complete suite now has 68 passing tests. Seven additional cases cover storag
 Run `./scripts/test-keychain-storage.sh` on a logged-in Mac with the pinned Apple Development identity. This opt-in native test writes synthetic credentials in a unique test service, reads them repeatedly, rebuilds and re-signs the helper, verifies persisted values, and removes all fixtures. The development run passed without additional interaction. The test never calls the saved Wi-Fi password lookup or modifies production entries.
 
 The user verified access to a stored credential in the normal signed app after restarting SwitchNET without another administrator-password prompt. OS denial/cancellation, locked-Keychain behavior and other macOS releases remain pending. See [credential storage](credential-storage.md) for manual steps and limitations.
+
+## Local IP status and automatic checks
+
+Twelve additional tests cover local IP classification (routable IPv4, global and unique-local IPv6, link-local, loopback and unspecified addresses, missing addresses and unreadable interfaces), export of the state without addresses, the simulated provider, the automatic-check schedule (off by default, ineligible states, 30-second settling, interval and restart), endpoint validation, the change-only history filter, the automatic flag and archive compatibility, Latency evidence parity with manual checks, and deduplication of continuing recommendations. The complete suite has 80 passing tests.
+
+On December 20, 2026, a scratch probe compiled the production classifier and address reader on the development Mac. The Wi-Fi interface `en0` was classified as configured with IPv4 and IPv6. A tunnel interface and loopback, which only had non-routable addresses, were classified as self-assigned. A nonexistent interface was classified as having no address. The probe printed counts and states only.
+
+The development Mac's live history held about 3.5 hours of measurements at one location: median −41 dBm, 5th percentile −46 dBm, and fewer than 0.3% of samples below the −67 dBm weak threshold. This is insufficient for threshold calibration. The same history showed one continuing recommendation logged 24 times as its signal margin varied by 1–2 dB, which led to the deduplication fix.
+
+## v0.2.0 release checklist
+
+Rebuild, quit any running SwitchNET and reopen `.build/SwitchNET.app` for live monitoring. Use a pinned Apple Development identity so permissions persist across builds.
+
+| Check | Steps | Pass |
+| --- | --- | --- |
+| Local IP status | Open Settings → Connectivity → Wi-Fi status while connected. | Shows *IP address and router configured* with the expected families. |
+| Self-assigned display | `open .build/SwitchNET.app --args --mock '--scenario=Self-assigned address'` | Popover shows the orange warning and History has a local network event. |
+| Automatic checks | Enable Automatic checks at 5 minutes with port 443 and `https://example.com`. Leave the app running for 15 minutes. | One gateway and one endpoint event appear, marked *Automatic check*. Repeated identical outcomes add no further events. |
+| Settling and VPN | Change networks or toggle your VPN with automatic checks enabled. | No check runs within 30 seconds of the change. Under the default VPN policy, none runs while a VPN is active or uncertain. |
+| Local Network denial | Turn off SwitchNET in System Settings → Privacy & Security → Local Network, then run a gateway check. | Reports *macOS denied local network access*. Turn access back on afterwards. |
+| Notification click | Enable recommendation notifications and choose Send Test Notification, then click the banner. | Connection History opens. |
+| Launch at login | Turn on Launch at login, approve it if asked, log out and back in. | SwitchNET starts once in the menu bar. Turn it off and verify it doesn't start at the next login. |
+| Threshold calibration | Use the app for several days, including places where the signal falls below −67 dBm, then export diagnostics. | The exported RSSI distribution and recommendation events support or adjust the −67 dBm weak threshold and 10 dB margin. Recommendations should not appear while the link is healthy. |
+
+Record the macOS version, signing identity and outcome for each row. Verification on macOS 14 and 15 requires additional hosts.

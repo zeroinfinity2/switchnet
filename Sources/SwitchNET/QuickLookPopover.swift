@@ -77,6 +77,12 @@ struct QuickLookPopover: View {
                     .foregroundStyle(.secondary)
                     .accessibilityLabel(linkDetails.joined(separator: ", ").replacingOccurrences(of: "Ch ", with: "Channel "))
             }
+            if model.localNetwork.isDegraded {
+                Label(model.localNetwork.label, systemImage: "exclamationmark.triangle.fill")
+                    .font(.subheadline)
+                    .foregroundStyle(.orange)
+                    .help(model.localNetwork.explanation ?? "")
+            }
         }
     }
 

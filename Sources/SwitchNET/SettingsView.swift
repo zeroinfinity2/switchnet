@@ -231,6 +231,10 @@ struct SettingsView: View {
         }
         Section("Wi-Fi status") {
             LabeledContent("Route", value: model.path)
+            LabeledContent("Local IP", value: model.localNetwork.label)
+            if let explanation = model.localNetwork.explanation {
+                Text(explanation).foregroundStyle(.secondary)
+            }
             LabeledContent("Signal-to-noise ratio", value: model.link.signal.snr.map { "\($0) dB" } ?? "Unavailable")
             if !model.mock {
                 LabeledContent("Location Services", value: model.authorized ? "Allowed" : "Permission needed")
@@ -273,6 +277,32 @@ struct SettingsView: View {
                 Text(result.summary).foregroundStyle(.secondary)
             }
         }
+        automaticChecksSection
+    }
+
+    @ViewBuilder private var automaticChecksSection: some View {
+        Section("Automatic checks") {
+            Toggle("Check periodically", isOn: $model.automaticChecks.enabled)
+                .toggleStyle(.switch)
+            Picker("Interval", selection: $model.automaticChecks.intervalMinutes) {
+                ForEach(AutomaticChecks.intervals, id: \.self) { Text("Every \($0) minutes").tag($0) }
+            }
+            .disabled(!model.automaticChecks.enabled)
+            Picker("Gateway TCP port", selection: $model.automaticChecks.gatewayPort) {
+                Text("443").tag(UInt16(443))
+                Text("80").tag(UInt16(80))
+            }
+            .disabled(!model.automaticChecks.enabled)
+            TextField("HTTPS endpoint (optional)", text: $model.automaticChecks.endpoint,
+                      prompt: Text("https://example.com"))
+                .disabled(!model.automaticChecks.enabled)
+            if !model.automaticChecks.endpoint.isEmpty, model.automaticChecks.endpointURL == nil {
+                Text("Enter an HTTPS URL without credentials, query parameters or a fragment. The endpoint check is skipped until then.")
+                    .foregroundStyle(.secondary)
+            }
+            Text("Sends one gateway connection and, if set, one HEAD request per interval while Wi-Fi is connected. Checks wait 30 seconds after a network change and follow the VPN setting. Gateway timings feed the Latency profile. History records a check only when its outcome changes.")
+                .foregroundStyle(.secondary)
+        }
     }
 
     @ViewBuilder private var advanced: some View {
@@ -310,9 +340,10 @@ struct SettingsView: View {
                     Button("Restore Defaults", role: .destructive) {
                         model.policy = SwitchingPolicy()
                         model.menuText = .icon
+                        model.automaticChecks = AutomaticChecks()
                     }
                 } message: {
-                    Text("This resets scan intervals, optimization settings, saved-network preferences and menu bar display.")
+                    Text("This resets scan intervals, optimization settings, saved-network preferences, automatic checks and menu bar display.")
                 }
         }
     }

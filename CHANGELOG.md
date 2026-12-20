@@ -2,6 +2,10 @@
 
 ## Unreleased · v0.2.0
 
+- Measure the Wi-Fi interface's local IP configuration separately from gateway and internet checks. Settings, the popover and History distinguish a configured address and router, an address without a router, a self-assigned address and no address. Diagnostics export the state and address families only.
+- Add opt-in automatic gateway and HTTPS checks at a 5–60 minute interval. They wait 30 seconds after network changes, follow the VPN policy, feed Latency evidence and add history events only when an outcome changes.
+- Record one history event per continuing recommendation instead of one per signal-margin change.
+- Add a Self-assigned address simulation scenario.
 - Record user-verified access to a stored credential after an app restart without another administrator-password prompt.
 - Add opt-in per-network Keychain copies with explicit import, stored-access verification, individual removal and revocable in-flight consent.
 - Verify synthetic Keychain persistence across rebuilds and re-signing with the same identity, duplicate preservation and isolated cleanup.

@@ -30,6 +30,7 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
     private(set) var authorization: CLAuthorizationStatus = .notDetermined
     private(set) var sleeping = false
     private(set) var vpnStatus: VPNStatus = .unknown
+    private(set) var localNetwork: LocalNetworkStatus = .unavailable
 
     var policy: SwitchingPolicy {
         didSet {
@@ -51,6 +52,13 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
     }
     var logging: Logging {
         didSet { defaults.set(logging.rawValue, forKey: "logging") }
+    }
+    var automaticChecks: AutomaticChecks {
+        didSet {
+            guard automaticChecks != oldValue else { return }
+            defaults.set(try? JSONEncoder().encode(automaticChecks), forKey: "automaticChecks")
+            if automaticChecks.enabled && !oldValue.enabled { schedule = AutomaticCheckSchedule() }
+        }
     }
 
     let mock: Bool
@@ -74,6 +82,8 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
     @ObservationIgnored private var observedPath: NWPath?
     @ObservationIgnored private let vpnProvider: any VPNStatusProvider
     @ObservationIgnored private var vpnGeneration = 0
+    @ObservationIgnored private let localNetworkProvider: any LocalNetworkProvider
+    @ObservationIgnored private var schedule = AutomaticCheckSchedule()
 
     init(scenario: MockWiFiProvider.Scenario?, vpnProvider: (any VPNStatusProvider)? = nil) {
         mock = scenario != nil
@@ -85,6 +95,8 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
         connectivity = ConnectivityChecks(simulation: scenario != nil, history: history)
         credentialAccess = CredentialAccessCheck(simulation: scenario != nil)
         credentialStorage = NetworkCredentialStorage(simulation: scenario != nil)
+        localNetworkProvider = scenario.map { MockLocalNetworkProvider(status: $0.localNetworkState) }
+            ?? MacOSLocalNetworkProvider()
         if let scenario {
             provider = MockWiFiProvider(scenario: scenario)
             location = nil
@@ -101,6 +113,8 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
             .flatMap { try? JSONDecoder().decode(SwitchingPolicy.self, from: $0) } ?? SwitchingPolicy()
         menuText = defaults.string(forKey: "menuText").flatMap(MenuText.init(rawValue:)) ?? .icon
         logging = defaults.string(forKey: "logging").flatMap(Logging.init(rawValue:)) ?? .standard
+        automaticChecks = defaults.data(forKey: "automaticChecks")
+            .flatMap { try? JSONDecoder().decode(AutomaticChecks.self, from: $0) } ?? AutomaticChecks()
         super.init()
         location?.delegate = self
         authorization = location?.authorizationStatus ?? .authorizedAlways
@@ -122,13 +136,14 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
             && policy.vpnBehavior.allowsRecommendations(status: vpnStatus)
     }
 
-    func checkGateway(port: UInt16) {
+    func checkGateway(port: UInt16, automatic: Bool = false, then next: (@MainActor () -> Void)? = nil) {
         guard canCheckConnectivity, let port = NWEndpoint.Port(rawValue: port) else { return }
         let testedLink = link
         let testedPath = observedPath
         let token = generation
         let vpnToken = vpnGeneration
-        connectivity.gateway(on: testedPath, port: port) { [weak self] check in
+        connectivity.gateway(on: testedPath, port: port, automatic: automatic) { [weak self] check in
+            next?()
             guard check.outcome == .connected, testedLink.network != nil else { return }
             Task { [weak self] in
                 guard let self else { return }
@@ -145,9 +160,21 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
         }
     }
 
-    func checkEndpoint(_ url: URL) {
+    func checkEndpoint(_ url: URL, automatic: Bool = false) {
         guard canCheckConnectivity else { return }
-        connectivity.endpoint(url)
+        connectivity.endpoint(url, automatic: automatic)
+    }
+
+    private func runAutomaticChecksIfDue() {
+        let settings = automaticChecks
+        guard schedule.isDue(at: .now, settings: settings, eligible: canCheckConnectivity && authorized) else { return }
+        schedule.recordRun(at: .now)
+        let token = generation
+        let endpoint = settings.endpointURL
+        checkGateway(port: settings.gatewayPort, automatic: true) { [weak self] in
+            guard let self, let endpoint, token == generation, automaticChecks.enabled else { return }
+            checkEndpoint(endpoint, automatic: true)
+        }
     }
 
     var stateIcon: String {
@@ -214,6 +241,8 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
         vpnStatus = .unknown
         vpnGeneration += 1
         connectivity.invalidate()
+        schedule.restart(at: .now)
+        localNetwork = .unavailable
         generation += 1
         engine.suspend()
         nearbyAccessPoints = []
@@ -296,12 +325,14 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
             vpnStatus = vpn
             vpnGeneration += 1
             connectivity.invalidate()
+            schedule.restart(at: .now)
             decision = .waiting("Refreshing VPN status.")
             record(.vpnChanged, vpn.label + ".")
         }
         let updatedLink = authorized ? sample : Link(state: sample.state, signal: sample.signal, rate: sample.rate)
         if link.state != updatedLink.state || link.network != updatedLink.network || link.bssid != updatedLink.bssid {
             connectivity.invalidate()
+            schedule.restart(at: .now)
             nearbyAccessPoints = []
             lastScanAttempt = .distantPast
         }
@@ -319,6 +350,8 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
             lastIdentity = nil
             lastScanAttempt = .distantPast
         }
+        await refreshLocalNetwork()
+        guard token == generation else { return }
 
         var scan: Scan?
         if sample.state == .connected || sample.state == .disconnected {
@@ -361,7 +394,12 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
                                       profiles: history.snapshot.performanceProfiles ?? PerformanceProfiles(),
                                       vpnStatus: vpnStatus)
         if decision != updated {
+            let repeated = updated.continuesRecommendation(decision)
             decision = updated
+            guard !repeated else {
+                runAutomaticChecksIfDue()
+                return
+            }
             let kind: ConnectionHistory.Event.Kind
             var improvement: Int?
             var observations: Int?
@@ -380,6 +418,29 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
             history.append(ConnectionHistory.Event(date: .now, kind: kind, summary: updated.explanation,
                                                    improvement: improvement, observations: observations,
                                                    recommendationBasis: basis))
+        }
+        runAutomaticChecksIfDue()
+    }
+
+    private func refreshLocalNetwork() async {
+        let wifiPath = observedPath
+        let interface = wifiPath?.availableInterfaces.first { $0.type == .wifi }?.name
+        let hasRouter = wifiPath?.gateways.isEmpty == false
+        let status = await localNetworkProvider.sample(connected: link.state == .connected, interface: interface,
+                                                       hasRouter: hasRouter)
+        guard status != localNetwork else { return }
+        let previous = localNetwork
+        localNetwork = status
+        onStatusChange?()
+        // Connection events already cover routine transitions. Record changes involving a problem or local-only state.
+        let routineConnect = previous.state == .unavailable && status.state == .configured
+        let routineDisconnect = status.state == .unavailable && !previous.isDegraded
+        guard !routineConnect, !routineDisconnect else { return }
+        let summary = status.state == .unavailable ? "Local IP status unavailable." : "Local network: \(status.label)."
+        history.append(ConnectionHistory.Event(date: .now, kind: .localNetworkChanged, summary: summary,
+                                               localNetwork: status))
+        if status.isDegraded {
+            logger.error("Wi-Fi local IP configuration degraded (\(status.state.rawValue, privacy: .public))")
         }
     }
 

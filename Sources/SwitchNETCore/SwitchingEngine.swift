@@ -85,6 +85,14 @@ public enum Decision: Equatable, Sendable {
         case .recommend(let network, _, let basis): basis.explanation(for: network)
         }
     }
+
+    /// The same recommendation with a different signal margin. History keeps the first event only,
+    /// since the margin varies between scans.
+    public func continuesRecommendation(_ previous: Decision) -> Bool {
+        guard case .recommend(let network, _, let basis) = self,
+              case .recommend(let previousNetwork, _, let previousBasis) = previous else { return false }
+        return network == previousNetwork && basis == previousBasis
+    }
 }
 
 public struct SwitchingEngine: Sendable {

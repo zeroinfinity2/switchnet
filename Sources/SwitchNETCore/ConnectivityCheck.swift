@@ -27,13 +27,19 @@ public struct ConnectivityCheck: Codable, Equatable, Sendable {
     public let outcome: Outcome
     public let milliseconds: Int?
     public let tcpPort: UInt16?
+    /// Absent in archives written before automatic checks existed.
+    private let scheduled: Bool?
 
-    public init(target: Target, outcome: Outcome, milliseconds: Int? = nil, tcpPort: UInt16? = nil) {
+    public init(target: Target, outcome: Outcome, milliseconds: Int? = nil, tcpPort: UInt16? = nil,
+                automatic: Bool = false) {
         self.target = target
         self.outcome = outcome
         self.milliseconds = milliseconds
         self.tcpPort = tcpPort
+        scheduled = automatic ? true : nil
     }
+
+    public var automatic: Bool { scheduled ?? false }
 
     public var summary: String {
         let result: String
@@ -50,7 +56,7 @@ public struct ConnectivityCheck: Codable, Equatable, Sendable {
         }
         let duration = milliseconds.map { " (\($0) ms)" } ?? ""
         let port = tcpPort.map { " on port \($0)" } ?? ""
-        return "\(target.label)\(port): \(result)\(duration)."
+        return "\(automatic ? "Automatic check · " : "")\(target.label)\(port): \(result)\(duration)."
     }
 
     public static func endpointURL(from input: String) -> URL? {

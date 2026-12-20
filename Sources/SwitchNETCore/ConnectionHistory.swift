@@ -22,6 +22,7 @@ public struct ConnectionHistory: Codable, Equatable, Sendable {
         public enum Kind: String, Codable, Sendable {
             case connected, disconnected, sleep, wake, routeAvailable, routeUnavailable
             case scanFailed, scanRecovered, waiting, stayed, evaluating, recommended, connectivityCheck, vpnChanged
+            case localNetworkChanged
         }
 
         public var id = UUID()
@@ -32,9 +33,11 @@ public struct ConnectionHistory: Codable, Equatable, Sendable {
         public let observations: Int?
         public let connectivity: ConnectivityCheck?
         public let recommendationBasis: RecommendationBasis?
+        public let localNetwork: LocalNetworkStatus?
 
         public init(date: Date, kind: Kind, summary: String, improvement: Int? = nil, observations: Int? = nil,
-                    connectivity: ConnectivityCheck? = nil, recommendationBasis: RecommendationBasis? = nil) {
+                    connectivity: ConnectivityCheck? = nil, recommendationBasis: RecommendationBasis? = nil,
+                    localNetwork: LocalNetworkStatus? = nil) {
             self.date = date
             self.kind = kind
             self.summary = summary
@@ -42,6 +45,7 @@ public struct ConnectionHistory: Codable, Equatable, Sendable {
             self.observations = observations
             self.connectivity = connectivity
             self.recommendationBasis = recommendationBasis
+            self.localNetwork = localNetwork
         }
     }
 
@@ -138,6 +142,7 @@ public struct DiagnosticReport: Encodable, Sendable {
         let observations: Int?
         let connectivity: ConnectivityCheck?
         let recommendationBasis: RecommendationBasis?
+        let localNetwork: LocalNetworkStatus?
     }
 
     private let schemaVersion = 1
@@ -159,7 +164,8 @@ public struct DiagnosticReport: Encodable, Sendable {
         }
         events = history.events.map {
             Event(date: $0.date, kind: $0.kind, improvement: $0.improvement, observations: $0.observations,
-                  connectivity: $0.connectivity, recommendationBasis: $0.recommendationBasis)
+                  connectivity: $0.connectivity, recommendationBasis: $0.recommendationBasis,
+                  localNetwork: $0.localNetwork)
         }
     }
 

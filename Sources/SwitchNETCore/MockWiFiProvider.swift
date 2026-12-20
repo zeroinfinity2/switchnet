@@ -12,6 +12,7 @@ public actor MockWiFiProvider: WiFiProvider {
         case vpnActive = "VPN active"
         case vpnPossible = "Possible VPN"
         case vpnUnknown = "VPN status unknown"
+        case selfAssigned = "Self-assigned address"
 
         public var vpnStatus: VPNStatus {
             switch self {
@@ -20,6 +21,10 @@ public actor MockWiFiProvider: WiFiProvider {
             case .vpnUnknown: .unknown
             default: .notDetected
             }
+        }
+
+        public var localNetworkState: LocalNetworkStatus.State {
+            self == .selfAssigned ? .selfAssigned : .configured
         }
     }
 
