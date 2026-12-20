@@ -18,6 +18,8 @@ Advanced settings exposes five synthetic transaction scenarios for interactive r
 
 A read-only readiness check and [controlled hardware test plan](docs/controlled-association-testing.md) are implemented. The first plan is scoped to explicit WPA2 Personal profiles, no detected VPN and no administrator-required association. Credential reuse and actual authorization behavior are still open.
 
+A separate confirmed credential-access experiment is available for a selected saved personal network and keychain domain. It discards the credential and exposes only the lookup outcome. Simulations cannot reach the real credential provider. Live credential access, prompts and association reuse still require user testing.
+
 Proceed to hardware integration once saved credential reuse, authorization behavior, and rollback have been verified on representative macOS versions. Add a separate connection controller, an explicit hardware-test opt-in and manual association for approved candidates. Replace synthetic transaction outcomes with verified provider results and repeat the failure matrix against that controller. Verify connection and local IP before accepting a switch. Keep BSSID targeting conditional on repeatable hardware evidence.
 
 ## v1.0.0 · Automatic switching

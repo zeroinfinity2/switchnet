@@ -4,6 +4,8 @@
 
 The app can inspect prerequisites and simulate transactions. It cannot join a real network. Passing the readiness check establishes observational prerequisites only. Credential access, association authorization, IP verification and restoration remain unverified.
 
+The separate Saved credential access experiment can test one prerequisite on explicit user action. It is not part of Check Readiness and is never triggered by monitoring. Live validation of this experiment remains pending.
+
 Open Settings → Advanced → Controlled association readiness during live monitoring. Select a saved alternative and choose Check Readiness. The check performs a fresh scan on the provider's serial queue, reads administration policy, compares the current identity and BSSID before and after scanning, and observes VPN status before and after inspection. Results are discarded after permission, policy, sleep, connection or VPN changes observed by the app and expire after 30 seconds. Scans already in progress cannot be cancelled through CoreWLAN; cancelled checks discard their results.
 
 This initial plan requires the previous and candidate networks to be saved, nearby, not excluded and assigned the same network use. Both must have explicit WPA2 Personal profiles. Other security types, including generic Personal profile families, need separate verification. Administrator-required association and VPN activity or uncertainty require a separate test plan. The recommendation setting to continue under a VPN does not relax this initial hardware-test gate. A false administrator-policy flag does not guarantee that association or credential access will be prompt-free.
@@ -17,6 +19,18 @@ Apple documents `associate(to:password:)` as synchronous and requiring a passphr
 `requireAdministratorForAssociation` describes the configuration's administrator-password requirement. Readiness reports an unknown value separately from false. [Administration policy](https://developer.apple.com/documentation/corewlan/cwconfiguration/requireadministratorforassociation)
 
 ## Hardware run prerequisites
+
+### Saved credential experiment
+
+During live monitoring, open Advanced → Saved credential access experiment. Choose a saved personal-network profile and an explicit User or System keychain domain, then choose Check Saved Credential Access… and confirm. The public `CWKeychainFindWiFiPassword` lookup may request macOS authorization. SwitchNET rechecks profile membership and personal-security classification before lookup. Generic Personal, WPA/WPA2 mixed and WPA3 personal-family profiles are eligible for this credential-only experiment; this does not broaden the initial association plan's WPA2-only scope.
+
+Only a status category and credential-presence flag leave the worker's autorelease pool. The returned password is released without display or persistence. This is not a guarantee that the OS or runtime securely erases its memory. Outcome reporting distinguishes readable, not found, denied, cancelled, interaction unavailable, a successful lookup with no returned credential, and a numeric OSStatus failure. The result stays in the settings session and is not added to history or diagnostic export. No other domain is tried automatically. A readable credential does not verify association or prompt-free access on a later request.
+
+Respond to any OS authorization dialog to finish the lookup. The API exposes no cancellation for a blocking request; SwitchNET keeps its in-flight guard until return. Leaving the pane or observed settings, permission, profile or sleep changes invalidate the result without starting another lookup. The lookup uses its own serial queue so monitoring can continue. Simulation has no real credential provider. There is no launch argument or background trigger for this experiment.
+
+Record the OS, selected domain, profile security type, outcome and whether macOS requested permission. Do not record the password. Denial and cancellation must be tested through the normal OS prompt, without attempting another access path. The next association step still needs the approved network pair and interruption plan below.
+
+### One-shot association experiment
 
 Before implementing or running a join experiment, record the exact test Mac, OS version, app signature, security types and permission state. The user must approve the chosen previous and candidate network and the possibility of an interruption. Arrange alternate connectivity and a manual recovery method in macOS Wi-Fi settings. Confirm that both networks are authorized for testing. Keep automatic switching disabled.
 

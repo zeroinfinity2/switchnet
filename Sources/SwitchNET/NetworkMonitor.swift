@@ -56,6 +56,7 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
     let mock: Bool
     let history: HistoryStore
     let connectivity: ConnectivityChecks
+    let credentialAccess: CredentialAccessCheck
     let recommendationNotifications: RecommendationNotifications
     @ObservationIgnored var onStatusChange: (() -> Void)?
     @ObservationIgnored private let provider: any WiFiProvider
@@ -81,6 +82,7 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
                                    simulatedProfiles: scenario == nil ? nil : MockWiFiProvider.exampleProfiles(at: .now))
         self.history = history
         connectivity = ConnectivityChecks(simulation: scenario != nil, history: history)
+        credentialAccess = CredentialAccessCheck(simulation: scenario != nil)
         if let scenario {
             provider = MockWiFiProvider(scenario: scenario)
             location = nil
@@ -169,6 +171,7 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
     }
 
     func stop() {
+        credentialAccess.invalidate()
         loop?.cancel()
         loop = nil
         route?.cancel()
@@ -202,6 +205,7 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
 
     func setSleeping(_ value: Bool) {
         guard loop != nil else { return }
+        credentialAccess.invalidate()
         sleeping = value
         vpnStatus = .unknown
         vpnGeneration += 1

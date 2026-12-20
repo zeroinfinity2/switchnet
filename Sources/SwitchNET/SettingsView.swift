@@ -277,6 +277,7 @@ struct SettingsView: View {
 
     @ViewBuilder private var advanced: some View {
         AssociationPreflightView(model: model)
+        CredentialAccessView(model: model)
         SwitchingSimulationView()
         Section("Diagnostics") {
             Picker("System logging", selection: $model.logging) {

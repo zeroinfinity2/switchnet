@@ -2,6 +2,7 @@
 
 ## Unreleased · v0.2.0
 
+- Add an explicitly confirmed saved-credential access experiment with one selected keychain domain, outcome-only reporting and no association or persistent credential storage.
 - Add read-only controlled-association readiness checks and a hardware test plan without credential access or real network joins.
 - Add an isolated simulated switching transaction with typed failures, restoration outcomes, cancellation and manual override tests as groundwork for controlled association.
 - Add an interactive switching simulator in Advanced settings with five scenarios, cancellation and readable transaction steps.
