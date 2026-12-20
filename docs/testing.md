@@ -45,6 +45,8 @@ Run from a logged-in session with access to Wi-Fi hardware. The probe prints onl
 
 On the same host, an ad hoc signed test bundle verified the Location Services prompt and grant, current and nearby identifier visibility, live scanning with the popover closed, and scanning after a physical sleep/wake cycle. The separate test bundle emitted aggregate diagnostics. Live denial and revocation after a grant remain pending. See [authorized live monitoring and wake](macOS-api-findings.md#authorized-live-monitoring-and-wake).
 
-## Pending transaction tests
+## Simulated transaction tests
 
-Candidate association failure, result verification, poor local connectivity, unavailable internet endpoints, local-only acceptance and rollback require an association controller. The current failure test covers policy cooldown only. Test the full transaction with a simulated connection controller before any controlled hardware joins.
+The core transaction simulator has eight tests covering association failure, association verification failure, local connectivity failure, restoration success and failure, missing previous networks, retry after failure, cancellation, concurrent requests and manual overrides. It also accepts local-only connections without internet measurements and working local connections when the internet endpoint is unavailable. Candidate validation rejects unknown, excluded, incompatible-use and VPN-blocked networks. These are synthetic state transitions with no host Wi-Fi operations. The full suite contains 52 passing tests on the development toolchain.
+
+Real association, credential reuse, IP configuration checks, changing permissions and VPN state during an association, and hardware restoration remain unverified. Repeat the transaction matrix with a production connection controller before controlled hardware joins or automatic switching.
