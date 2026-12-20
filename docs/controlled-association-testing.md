@@ -2,9 +2,9 @@
 
 ## Current boundary
 
-The app can inspect prerequisites and simulate transactions. It cannot join a real network. Passing the readiness check establishes observational prerequisites only. Credential access, association authorization, IP verification and restoration remain unverified.
+The app can inspect prerequisites and simulate transactions. It cannot join a real network. Passing the readiness check establishes observational prerequisites only. System keychain retrieval has been user-verified with administrator authorization on each lookup. Prompt-free access, association authorization, IP verification and restoration remain unverified.
 
-The separate Saved credential access experiment can test one prerequisite on explicit user action. It is not part of Check Readiness and is never triggered by monitoring. Live validation of this experiment remains pending.
+The separate Saved credential access experiment tests one prerequisite on explicit user action. It is not part of Check Readiness and is never triggered by monitoring. The user reported successful System keychain retrieval with repeated administrator authorization and no matching User keychain credential. This is a domain-specific result, not an authorization failure in the User keychain. Other profiles, denial, cancellation and supported OS versions still need validation.
 
 Open Settings → Advanced → Controlled association readiness during live monitoring. Select a saved alternative and choose Check Readiness. The check performs a fresh scan on the provider's serial queue, reads administration policy, compares the current identity and BSSID before and after scanning, and observes VPN status before and after inspection. Results are discarded after permission, policy, sleep, connection or VPN changes observed by the app and expire after 30 seconds. Scans already in progress cannot be cancelled through CoreWLAN; cancelled checks discard their results.
 

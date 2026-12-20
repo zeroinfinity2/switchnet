@@ -32,6 +32,10 @@ struct CredentialAccessView: View {
                     ForEach(CredentialDomain.allCases) { Text($0.rawValue).tag($0) }
                 }
                 .disabled(check.running || confirming)
+                Text(domain == .system
+                     ? "macOS may require administrator authorization for each System keychain lookup."
+                     : "The User keychain may have no entry even when the password exists in the System keychain.")
+                    .font(.callout).foregroundStyle(.secondary)
                 Button(check.running ? "Waiting for macOS…" : "Check Saved Credential Access…") { confirming = true }
                     .disabled(network == nil || check.running || model.sleeping)
                     .confirmationDialog("Check saved credential access?", isPresented: $confirming, titleVisibility: .visible) {
