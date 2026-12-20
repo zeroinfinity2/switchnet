@@ -2,6 +2,8 @@
 
 ## Unreleased · v0.2.0
 
+- Add opt-in per-network Keychain copies with explicit import, stored-access verification, individual removal and revocable in-flight consent.
+- Verify synthetic Keychain persistence across rebuilds and re-signing with the same identity, duplicate preservation and isolated cleanup.
 - Record user-verified System keychain retrieval with repeated administrator authorization and no matching User keychain entry; clarify domain-specific lookup guidance.
 - Add an explicitly confirmed saved-credential access experiment with one selected keychain domain, outcome-only reporting and no association or persistent credential storage.
 - Add read-only controlled-association readiness checks and a hardware test plan without credential access or real network joins.

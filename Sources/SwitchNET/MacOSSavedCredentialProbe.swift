@@ -15,6 +15,18 @@ struct MacOSSavedCredentialProbe: SavedCredentialProbe {
         }
     }
 
+    static func securityLabel(_ network: NetworkID) -> String {
+        switch CWSecurity(rawValue: network.security) {
+        case .wpaPersonal: "WPA Personal"
+        case .wpaPersonalMixed: "WPA/WPA2 Personal"
+        case .wpa2Personal: "WPA2 Personal"
+        case .personal: "Personal family"
+        case .wpa3Personal: "WPA3 Personal"
+        case .wpa3Transition: "WPA2/WPA3 Personal"
+        default: "Security \(network.security)"
+        }
+    }
+
     func check(network: NetworkID, domain: CredentialDomain) async -> CredentialAccessResult {
         await withCheckedContinuation { continuation in
             queue.async {

@@ -20,6 +20,10 @@ Apple documents `associate(to:password:)` as synchronous and requiring a passphr
 
 ## Hardware run prerequisites
 
+### Opt-in stored copy
+
+Use Advanced → Per-network credential storage to import one approved saved personal network from the selected domain. Confirm persistence and any macOS authorization, then Verify Stored Access twice. Quit and relaunch the signed app and verify again. Remove the copy and confirm it disappears while the original saved Wi-Fi profile remains. Keychain locks, a changed app identity and OS policy can still require interaction. The stored copy is separate from the read-and-discard experiment below and does not enable association. See [credential storage](credential-storage.md) for synthetic test results, cancellation behavior and remaining checks.
+
 ### Saved credential experiment
 
 During live monitoring, open Advanced → Saved credential access experiment. Choose a saved personal-network profile and an explicit User or System keychain domain, then choose Check Saved Credential Access… and confirm. The public `CWKeychainFindWiFiPassword` lookup may request macOS authorization. SwitchNET rechecks profile membership and personal-security classification before lookup. Generic Personal, WPA/WPA2 mixed and WPA3 personal-family profiles are eligible for this credential-only experiment; this does not broaden the initial association plan's WPA2-only scope.

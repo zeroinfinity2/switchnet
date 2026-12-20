@@ -1,0 +1,31 @@
+# Opt-in per-network credential storage
+
+## Use
+
+Open Settings → Advanced → Per-network credential storage during live monitoring. Choose a saved personal network and source keychain domain, then choose Import Saved Password… and confirm. The System domain worked in the user's previous retrieval experiment and may request Mac administrator authorization during import. Each network requires its own explicit import. The administrator password is handled by macOS and is never received or stored by SwitchNET.
+
+The import creates an encrypted generic-password item for SwitchNET in the user's default file-based Keychain, normally login. The original macOS Wi-Fi credential remains unchanged. The app never widens the original item's access controls, tries another source domain, joins a network or enables automatic switching. Stored copies are not synchronized to iCloud.
+
+Choose Verify Stored Access to read and discard only the SwitchNET copy. Repeat this action, then quit and reopen the app and repeat it again. A metadata-only list restores the per-network opt-in state across launches. Verify does not call the CoreWLAN saved-password API. A successful read establishes access to the copy, not successful Wi-Fi association.
+
+Choose Remove SwitchNET Copy… and confirm to delete that network's copy. This revokes opt-in storage while preserving the original saved Wi-Fi network and its password. Copies remain listed and removable even if the original profile is forgotten or excluded. To refresh a changed Wi-Fi password, explicitly remove and reimport the copy; duplicate imports never overwrite an existing entry. Excluding a network or clearing connection history does not delete its copy.
+
+## Implementation
+
+The core vault protocol returns requests, network identities and sanitized outcomes. It has no password return value. The macOS adapter contains the credential inside a worker autorelease pool and uses `SecItemAdd`, `SecItemCopyMatching` and `SecItemDelete`. Query identity includes the dedicated service `local.switchnet.saved-wifi.v1` and a versioned account containing exact SSID bytes encoded as base64 and the saved security type. Base64 is an encoding, not encryption; these identifiers are Keychain metadata. Only the password payload is stored as secret data. Listing requests attributes rather than passwords.
+
+`SecItem` defaults to the file-based Keychain on macOS. This implementation explicitly selects it because the local Apple Development build has no provisioning profile for data-protection Keychain access groups. New items use the default access controls, which trust the creating app. The app does not configure universal access or modify an existing item's ACL. Stable signing identity and app identifier matter for access across rebuilds. [Apple macOS Keychain implementations](https://developer.apple.com/documentation/technotes/tn3137-on-mac-keychains), [default access controls](https://developer.apple.com/documentation/security/secaccesscreate%28_%3A_%3A_%3A%29)
+
+Credential bytes are not returned to SwiftUI, history, diagnostics, settings defaults or OSLog. Transient Foundation values are released after the operation; SwitchNET does not claim secure erasure of runtime memory. A dedicated serial worker queue handles OS interaction and keeps monitoring responsive. Simulation constructs the storage gate without a backend, including when a test attempts to inject one.
+
+Cancellation or leaving the pane revokes an in-progress import's consent. The OS lookup itself cannot be cancelled. The adapter checks revocation before storing and compensates a new insert if revocation occurs during a blocking write. It never compensates an older duplicate. A cleanup failure remains visible for manual removal. A crash between insert and compensation can leave a copy that must be removed explicitly. Previously completed, explicitly approved imports are not revoked by leaving settings.
+
+## Verified and pending
+
+The core suite covers import eligibility, simulation isolation, concurrent requests, consent revocation, cancellation before and during commit, failed compensation, exact-byte identity, security separation and removal after forgetting or excluding a network.
+
+`./scripts/test-keychain-storage.sh` compiles an Apple Development–signed test executable with the app's identifier and uses only synthetic credentials in a unique `local.switchnet.testing.saved-wifi.*` namespace. It verified inserts, duplicate preservation, repeated reads, metadata listing, exact-byte and security identity, reads after rebuilding and re-signing the executable, and isolated removal. It removed all its fixtures. The run completed without further user interaction on the development Mac. It never reads macOS Wi-Fi credentials or touches production storage entries.
+
+An injected app-service smoke test verified the in-flight guard after revocation, a cleanup warning that survives pane invalidation and metadata refresh, removal after excluding a network, and absence of backend calls in simulation.
+
+A real network import through the UI, locked-Keychain behavior, denial/cancellation of macOS dialogs, certificate rotation, other supported macOS versions and accessibility review remain pending. Keychain locks, changed signing identities or modified Keychain settings may prompt again. No permanent authorization guarantee is made. Real association and rollback remain separate unverified steps.

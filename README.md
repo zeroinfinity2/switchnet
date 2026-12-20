@@ -20,6 +20,8 @@ During live monitoring, **Advanced → Controlled association readiness** checks
 
 **Advanced → Saved credential access experiment** provides a separate, optional lookup for one saved personal network. Select the network and User or System keychain, choose **Check Saved Credential Access…**, then confirm. macOS may request authorization. The password is briefly read on a worker queue and discarded without display, persistence or logging. Only the outcome appears in the window. No network association or fallback lookup is performed. This experiment is unavailable in simulation.
 
+**Advanced → Per-network credential storage** lets you opt in by importing one saved Wi-Fi password into a separate encrypted SwitchNET Keychain entry. Confirm the import and any macOS authorization, then use **Verify Stored Access** to test the copy without another System Wi-Fi credential lookup. Copies survive app restarts and can be removed individually, including after forgetting a network. See [storage and testing details](docs/credential-storage.md). Switching remains disabled.
+
 Quit SwitchNET before relaunching in a different mode or rebuilding the bundle. Launch with `open .build/SwitchNET.app` for live monitoring. Use **Allow Wi-Fi Identification** in the popover to request Location Services. Before authorization, the app can display available link metrics and Wi-Fi route state.
 
 ### Keep Wi-Fi identification across builds

@@ -37,7 +37,7 @@ struct CredentialAccessView: View {
                      : "The User keychain may have no entry even when the password exists in the System keychain.")
                     .font(.callout).foregroundStyle(.secondary)
                 Button(check.running ? "Waiting for macOS…" : "Check Saved Credential Access…") { confirming = true }
-                    .disabled(network == nil || check.running || model.sleeping)
+                    .disabled(network == nil || check.running || model.credentialStorage.running || model.sleeping)
                     .confirmationDialog("Check saved credential access?", isPresented: $confirming, titleVisibility: .visible) {
                         Button("Check Access") {
                             guard let network, !model.sleeping else { return }
