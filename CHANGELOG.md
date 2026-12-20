@@ -3,6 +3,7 @@
 ## Unreleased · v0.2.0
 
 - Add an isolated simulated switching transaction with typed failures, restoration outcomes, cancellation and manual override tests as groundwork for controlled association.
+- Add an interactive switching simulator in Advanced settings with five scenarios, cancellation and readable transaction steps.
 - Add VPN service and tunnel observation with configurable pausing of recommendations and connectivity checks.
 - Add simulated active, possible and unknown VPN scenarios with a replaceable VPN provider for transition testing.
 

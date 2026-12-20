@@ -14,6 +14,8 @@ open .build/SwitchNET.app --args --mock
 
 Click the SwitchNET icon in the menu bar. The default simulation starts at −74 dBm with a stable −56 dBm alternative. The recommendation appears after fresh scans span at least 10 seconds. Settings and History open separate windows. Simulator settings have their own preferences domain.
 
+Open **Settings → Advanced → Switching simulator** to run a fictional transaction. Choose a successful switch, association failure, local connectivity failure, unavailable internet endpoint or failed restoration. Expand **Transaction steps** to inspect the result. Each run starts fresh with Demo Home and Demo Alternative. The simulator is available during live monitoring too and operates independently of your Wi-Fi connection, history and saved preferences.
+
 Quit SwitchNET before relaunching in a different mode or rebuilding the bundle. Launch with `open .build/SwitchNET.app` for live monitoring. Use **Allow Wi-Fi Identification** in the popover to request Location Services. Before authorization, the app can display available link metrics and Wi-Fi route state.
 
 ### Keep Wi-Fi identification across builds

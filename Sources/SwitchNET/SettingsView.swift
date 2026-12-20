@@ -276,6 +276,7 @@ struct SettingsView: View {
     }
 
     @ViewBuilder private var advanced: some View {
+        SwitchingSimulationView()
         Section("Diagnostics") {
             Picker("System logging", selection: $model.logging) {
                 ForEach(NetworkMonitor.Logging.allCases) { Text($0.rawValue).tag($0) }

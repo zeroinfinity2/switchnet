@@ -14,6 +14,8 @@ VPN-aware recommendation behavior is implemented in Monitor Only. Validate detec
 
 A standalone simulated transaction now covers candidate validation, association verification, local connectivity, internet status, cancellation, user override and restoration failures. It has no host Wi-Fi access and is separate from the app's Monitor Only flow.
 
+Advanced settings exposes five synthetic transaction scenarios for interactive review, including restoration failure and accepting local connectivity when an internet endpoint is unavailable. Hardware association is still unavailable.
+
 Proceed to hardware integration once saved credential reuse, authorization behavior, and rollback have been verified on representative macOS versions. Add a separate connection controller, an explicit hardware-test opt-in and manual association for approved candidates. Replace synthetic transaction outcomes with verified provider results and repeat the failure matrix against that controller. Verify connection and local IP before accepting a switch. Keep BSSID targeting conditional on repeatable hardware evidence.
 
 ## v1.0.0 · Automatic switching
