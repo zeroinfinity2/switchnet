@@ -28,4 +28,6 @@ The core suite covers import eligibility, simulation isolation, concurrent reque
 
 An injected app-service smoke test verified the in-flight guard after revocation, a cleanup warning that survives pane invalidation and metadata refresh, removal after excluding a network, and absence of backend calls in simulation.
 
-A real network import through the UI, locked-Keychain behavior, denial/cancellation of macOS dialogs, certificate rotation, other supported macOS versions and accessibility review remain pending. Keychain locks, changed signing identities or modified Keychain settings may prompt again. No permanent authorization guarantee is made. Real association and rollback remain separate unverified steps.
+The user confirmed that the stored credential remained accessible in the normal signed app after restarting SwitchNET, without another administrator-password prompt. This verifies the tested stored copy across an app restart on this Mac. The app did not log the credential or persist the test outcome.
+
+Locked-Keychain behavior, denial/cancellation of macOS dialogs, certificate rotation, other supported macOS versions and accessibility review remain pending. Keychain locks, changed signing identities or modified Keychain settings may prompt again. No permanent authorization guarantee is made. Real association and rollback remain separate unverified steps.

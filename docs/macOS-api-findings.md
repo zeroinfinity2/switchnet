@@ -39,6 +39,8 @@ SwitchNET's default behavior pauses recommendations and probes for active or unc
 
 ## Open association questions
 
+The user confirmed that a SwitchNET-owned stored credential remained readable after restarting the normal signed app without another administrator-password prompt. This verifies restart persistence and access to the tested copy on this Mac. It does not verify Wi-Fi association, rollback, locked-Keychain behavior or access after a signing identity change.
+
 The opt-in storage implementation uses the public SecItem API with the file-based user Keychain and default creator-trust access controls. A signed synthetic test inserted two isolated entries, preserved an existing value on duplicate import, read both values after rebuilding and re-signing with the same identity, and removed all fixtures. It completed without additional interaction. This verifies access to app-created copies on this host, not real Wi-Fi import or association. The source Wi-Fi item's ACL was untouched. [Storage details](credential-storage.md), [Apple Keychain implementations](https://developer.apple.com/documentation/technotes/tn3137-on-mac-keychains)
 The user confirmed a successful lookup through the System keychain in the normal signed app. Each lookup requested the Mac administrator username and password. The User keychain returned “No credential found.” This establishes credential retrieval after interactive administrator authorization for the tested entry and domain. It does not establish prompt-free access, association success or behavior for every saved network. The current lookup path is not verified for unattended switching. This result was reported by the user; the app did not persist credential-test results or passwords.
 

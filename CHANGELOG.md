@@ -2,6 +2,7 @@
 
 ## Unreleased · v0.2.0
 
+- Record user-verified access to a stored credential after an app restart without another administrator-password prompt.
 - Add opt-in per-network Keychain copies with explicit import, stored-access verification, individual removal and revocable in-flight consent.
 - Verify synthetic Keychain persistence across rebuilds and re-signing with the same identity, duplicate preservation and isolated cleanup.
 - Record user-verified System keychain retrieval with repeated administrator authorization and no matching User keychain entry; clarify domain-specific lookup guidance.
