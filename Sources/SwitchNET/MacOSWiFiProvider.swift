@@ -18,6 +18,31 @@ struct MacOSWiFiProvider: WiFiProvider {
         }
     }
 
+    func associationPreflight(candidate: NetworkID, authorized: Bool,
+                              policy: SwitchingPolicy, vpnStatus: VPNStatus) async -> AssociationPreflight {
+        await withCheckedContinuation { continuation in
+            queue.async {
+                let before = Self.readLink()
+                let interface = CWWiFiClient.shared().interface()
+                let configuration = interface?.configuration()
+                let profiles = configuration?.networkProfiles.compactMap { $0 as? CWNetworkProfile } ?? []
+                let supported = Set(profiles.compactMap { profile -> NetworkID? in
+                    guard profile.security == .wpa2Personal, let ssid = profile.ssidData else { return nil }
+                    return NetworkID(ssid: ssid, security: profile.security.rawValue)
+                })
+                let scan = authorized && before.state == .connected ? try? Self.readScan() : nil
+                let after = Self.readLink()
+                continuation.resume(returning: AssociationPreflight(
+                    link: after, scan: scan, candidate: candidate, locationAuthorized: authorized,
+                    connectionUnchanged: before.state == after.state && before.network == after.network
+                        && before.bssid == after.bssid,
+                    administratorRequired: configuration?.requireAdministratorForAssociation,
+                    supportedTestNetworks: supported, policy: policy, vpnStatus: vpnStatus
+                ))
+            }
+        }
+    }
+
     private static func readLink() -> Link {
         guard let interface = CWWiFiClient.shared().interface() else { return Link(state: .unavailable) }
         guard interface.powerOn() else { return Link(state: .disabled) }

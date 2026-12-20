@@ -16,6 +16,8 @@ Click the SwitchNET icon in the menu bar. The default simulation starts at −74
 
 Open **Settings → Advanced → Switching simulator** to run a fictional transaction. Choose a successful switch, association failure, local connectivity failure, unavailable internet endpoint or failed restoration. Expand **Transaction steps** to inspect the result. Each run starts fresh with Demo Home and Demo Alternative. The simulator is available during live monitoring too and operates independently of your Wi-Fi connection, history and saved preferences.
 
+During live monitoring, **Advanced → Controlled association readiness** checks a saved alternative and the current network without reading passwords or changing the connection. Results expire after 30 seconds. Passing these observations does not verify credential reuse or enable switching. See the [controlled test plan](docs/controlled-association-testing.md).
+
 Quit SwitchNET before relaunching in a different mode or rebuilding the bundle. Launch with `open .build/SwitchNET.app` for live monitoring. Use **Allow Wi-Fi Identification** in the popover to request Location Services. Before authorization, the app can display available link metrics and Wi-Fi route state.
 
 ### Keep Wi-Fi identification across builds

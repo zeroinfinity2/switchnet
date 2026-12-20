@@ -2,6 +2,7 @@
 
 ## Unreleased · v0.2.0
 
+- Add read-only controlled-association readiness checks and a hardware test plan without credential access or real network joins.
 - Add an isolated simulated switching transaction with typed failures, restoration outcomes, cancellation and manual override tests as groundwork for controlled association.
 - Add an interactive switching simulator in Advanced settings with five scenarios, cancellation and readable transaction steps.
 - Add VPN service and tunnel observation with configurable pausing of recommendations and connectivity checks.

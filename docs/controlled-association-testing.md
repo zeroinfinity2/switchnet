@@ -1,0 +1,39 @@
+# Controlled association test plan
+
+## Current boundary
+
+The app can inspect prerequisites and simulate transactions. It cannot join a real network. Passing the readiness check establishes observational prerequisites only. Credential access, association authorization, IP verification and restoration remain unverified.
+
+Open Settings → Advanced → Controlled association readiness during live monitoring. Select a saved alternative and choose Check Readiness. The check performs a fresh scan on the provider's serial queue, reads administration policy, compares the current identity and BSSID before and after scanning, and observes VPN status before and after inspection. Results are discarded after permission, policy, sleep, connection or VPN changes observed by the app and expire after 30 seconds. Scans already in progress cannot be cancelled through CoreWLAN; cancelled checks discard their results.
+
+This initial plan requires the previous and candidate networks to be saved, nearby, not excluded and assigned the same network use. Both must have explicit WPA2 Personal profiles. Other security types, including generic Personal profile families, need separate verification. Administrator-required association and VPN activity or uncertainty require a separate test plan. The recommendation setting to continue under a VPN does not relax this initial hardware-test gate. A false administrator-policy flag does not guarantee that association or credential access will be prompt-free.
+
+## Public API findings
+
+Apple documents `associate(to:password:)` as synchronous and requiring a passphrase for WEP, WPA Personal and WPA2 Personal. It may require administrator authorization. A nullable password parameter is insufficient evidence of automatic saved-password reuse. [Association API](https://developer.apple.com/documentation/corewlan/cwinterface/associate%28to%3Apassword%3A%29)
+
+`CWKeychainFindWiFiPassword` is a public lookup by SSID and keychain domain. Its documented availability starts at macOS 10.9. The existence of this API does not establish the app's access to a particular credential. No credential lookup is included in readiness inspection. Any future controlled lookup must respect macOS authorization, retain secrets only as needed for association, and omit them from history, diagnostics and error messages. Do not fall back to shell password extraction or private APIs. [Credential lookup](https://developer.apple.com/documentation/corewlan/cwkeychainfindwifipassword%28_%3A_%3A_%3A%29)
+
+`requireAdministratorForAssociation` describes the configuration's administrator-password requirement. Readiness reports an unknown value separately from false. [Administration policy](https://developer.apple.com/documentation/corewlan/cwconfiguration/requireadministratorforassociation)
+
+## Hardware run prerequisites
+
+Before implementing or running a join experiment, record the exact test Mac, OS version, app signature, security types and permission state. The user must approve the chosen previous and candidate network and the possibility of an interruption. Arrange alternate connectivity and a manual recovery method in macOS Wi-Fi settings. Confirm that both networks are authorized for testing. Keep automatic switching disabled.
+
+Build a one-shot foreground harness with explicit target selection and a separate confirmation before association. It must revalidate the saved pair, current identity, policy, permissions and VPN state immediately before joining. Use public APIs on a serial worker queue. Avoid an explicit disassociation step. Confirm how cancellation works when CoreWLAN is already blocking, and prevent late completions from overriding a manual network change. Do not assume a task cancellation stops an OS association call.
+
+## Required evidence
+
+| Case | Record |
+| --- | --- |
+| Saved credential reuse | Whether association can reuse macOS-managed credentials, which public API was used, and whether macOS requested authorization. Never record the credential. |
+| Association authorization | Administrator policy, prompts actually observed, and error domain/code on denial. |
+| Successful association | Requested SSID/security, actual SSID/security and BSSID, matching Wi-Fi interface IP configuration and local route. Keep identifiers local. |
+| Local health | Local IP and route checks separately from optional gateway service and HTTPS results. A closed TCP port does not establish local network failure. |
+| Endpoint unavailable | A working local connection remains acceptable when one remote endpoint fails. Do not manufacture a host outage to test this case. |
+| Restoration | Try the approved previous network after candidate association or local validation failure, then verify restoration. Report failure explicitly and provide the manual recovery path. |
+| Manual override | Stop further transaction actions if the user changes networks. Do not restore over the user's choice. |
+| Sleep, permissions or VPN change | Invalidate the operation, reconcile actual interface state, and avoid unattended retries. |
+| BSSID selection | Compare requested and observed BSSID on an approved same-SSID AP pair and observe roaming. No reliability claim until repeated. |
+
+Repeat on macOS 14 and each supported later release using appropriate hardware. Only wire the verified controller into manual app controls after reviewing this evidence. Automatic switching requires a separate milestone and validation.

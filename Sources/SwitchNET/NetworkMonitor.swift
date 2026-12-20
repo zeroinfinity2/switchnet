@@ -222,6 +222,28 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
         Task { await refresh() }
     }
 
+    func associationPreflight(candidate: NetworkID) async -> AssociationPreflight? {
+        guard !mock, !sleeping, !refreshing, let provider = provider as? MacOSWiFiProvider else { return nil }
+        refreshing = true
+        scanning = true
+        let token = generation
+        let checkedPolicy = policy
+        let checkedAuthorization = authorized
+        defer {
+            refreshing = false
+            scanning = false
+            onStatusChange?()
+            if token != generation, loop != nil, !sleeping { scanNow() }
+        }
+        let vpnBefore = await vpnProvider.sample()
+        let report = await provider.associationPreflight(candidate: candidate, authorized: checkedAuthorization,
+                                                       policy: checkedPolicy, vpnStatus: vpnBefore)
+        let vpnAfter = await vpnProvider.sample()
+        guard !Task.isCancelled, token == generation, checkedPolicy == policy,
+              checkedAuthorization == authorized, vpnBefore == vpnAfter else { return nil }
+        return report
+    }
+
     func requestLocation() {
         guard let location else { return }
         if authorization == .notDetermined {
