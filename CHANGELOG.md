@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased · v0.3.0
+
+- Identify the current connection by its saved profile when the interface reports the negotiated security, such as WPA2 Personal on a WPA2/WPA3 transition profile. The current network was previously treated as unsaved, absent from scans and as its own alternative. History and per-network evidence recorded before this change keep the old identity.
+- Stop reporting a possible VPN for macOS system tunnels that carry only link-local addresses. A tunnel now counts only with a routable address.
+- Accept WPA/WPA2 Personal and WPA2/WPA3 Personal transition profiles in the initial association test scope. Readiness and the experiment show each network's saved security type.
+- Add a one-shot association experiment in Advanced settings. It joins one chosen saved network after confirmation and a fresh readiness check, using either the macOS saved password or the SwitchNET stored copy. It verifies the connection and local IP, tries the previous network once on failure, never restores over a user's own network choice and records only the outcome in History. Joins use macOS's cached scan results and retry at most twice when macOS reports the interface busy.
+
 ## v0.2.0 · 2026-12-20
 
 - Measure the Wi-Fi interface's local IP configuration separately from gateway and internet checks. Settings, the popover and History distinguish a configured address and router, an address without a router, a self-assigned address and no address. Diagnostics export the state and address families only.

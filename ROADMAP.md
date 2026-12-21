@@ -24,6 +24,8 @@ A separate confirmed credential-access experiment is available for a selected sa
 
 Opt-in, per-network SwitchNET Keychain copies are implemented with explicit import, verification and removal. Synthetic credentials remained readable after rebuilding and re-signing with the same identity, without further interaction. The user confirmed that a stored credential remained accessible after restarting the normal app without another administrator prompt. Keychain locks and authorization failures still need interactive validation. See [credential storage](docs/credential-storage.md). Association integration remains gated on the hardware evidence below.
 
+The one-shot association experiment from the hardware test plan is implemented: an explicitly confirmed, foreground join of one approved candidate with readiness recheck, local IP verification, a single restoration attempt and no automatic retries. On December 20, 2026 it joined a WPA2/WPA3 candidate from a WPA/WPA2 network on the development Mac using the SwitchNET stored copy, after three runs failed with EBUSY when joining straight after a scan. The no-password path, restoration, manual override and repeatability still need hardware runs.
+
 Proceed to hardware integration once saved credential reuse, authorization behavior, and rollback have been verified on representative macOS versions. Add a separate connection controller, an explicit hardware-test opt-in and manual association for approved candidates. Replace synthetic transaction outcomes with verified provider results and repeat the failure matrix against that controller. Verify connection and local IP before accepting a switch. Keep BSSID targeting conditional on repeatable hardware evidence.
 
 ## v1.0.0 · Automatic switching

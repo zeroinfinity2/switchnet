@@ -3,6 +3,8 @@ import Foundation
 import Security
 import SwitchNETCore
 
+struct OSStatusError: Error { let status: OSStatus }
+
 /// Synchronous primitive used only on a dedicated worker queue, never by UI or monitoring.
 struct MacOSCredentialKeychain {
     let service: String
@@ -75,6 +77,24 @@ struct MacOSCredentialKeychain {
             guard status == errSecSuccess else { return .storageFailure(status) }
             guard result is Data else { return .storageFailure(errSecDecode) }
             return .readable
+        }
+    }
+
+    /// Only the association worker calls this, inside its own autorelease pool.
+    /// The password never leaves that worker.
+    func withPassword<T>(_ network: NetworkID, _ body: (Result<String, OSStatusError>) -> T) -> T {
+        autoreleasepool {
+            var query = query(network)
+            query[kSecReturnData as String] = true
+            query[kSecMatchLimit as String] = kSecMatchLimitOne
+            var result: CFTypeRef?
+            let status = SecItemCopyMatching(query as CFDictionary, &result)
+            defer { result = nil }
+            guard status == errSecSuccess else { return body(.failure(OSStatusError(status: status))) }
+            guard let data = result as? Data, let password = String(data: data, encoding: .utf8), !password.isEmpty else {
+                return body(.failure(OSStatusError(status: errSecDecode)))
+            }
+            return body(.success(password))
         }
     }
 

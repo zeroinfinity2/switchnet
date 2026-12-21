@@ -26,6 +26,12 @@ public enum VPNStatus: String, Codable, CaseIterable, Sendable {
         }
     }
 
+    /// macOS keeps system tunnels (utun0, utun1, …) up with only link-local IPv6 addresses.
+    /// A VPN tunnel carries a routable address.
+    public static func isVPNTunnel(name: String, addresses: [LocalNetworkStatus.Address]) -> Bool {
+        ["utun", "tun", "tap", "ppp", "ipsec"].contains(where: name.hasPrefix) && addresses.contains(where: \.isRoutable)
+    }
+
     public static func resolve(activeService: Bool, tunnelObserved: Bool, inspectionComplete: Bool) -> Self {
         if activeService { return .active }
         if tunnelObserved { return .possible }

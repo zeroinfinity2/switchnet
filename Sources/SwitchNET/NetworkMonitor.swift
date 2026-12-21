@@ -281,6 +281,57 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
         return report
     }
 
+    @ObservationIgnored private lazy var associationExperiment =
+        AssociationExperiment(controller: MacOSAssociationController())
+    private(set) var associationRunning = false
+
+    enum AssociationExperimentRun: Sendable {
+        case notReady(AssociationPreflight?)
+        case finished(AssociationExperiment.Result)
+    }
+
+    /// Rechecks readiness immediately before joining, pauses monitoring for the run and
+    /// stops at sleep, permission, VPN or monitoring changes. Results stay in the settings session.
+    func runAssociationExperiment(candidate: NetworkID, source: AssociationCredentialSource) async -> AssociationExperimentRun {
+        guard !mock, !sleeping, !refreshing, !associationRunning,
+              let previous = link.network, let provider = provider as? MacOSWiFiProvider else { return .notReady(nil) }
+        refreshing = true
+        associationRunning = true
+        let token = generation
+        defer {
+            refreshing = false
+            associationRunning = false
+            // Reconcile the real interface state; the experiment changed it outside the monitor.
+            generation += 1
+            connectivity.invalidate()
+            schedule.restart(at: .now)
+            onStatusChange?()
+            if loop != nil, !sleeping { scanNow() }
+        }
+        let vpn = await vpnProvider.sample()
+        let report = await provider.associationPreflight(candidate: candidate, authorized: authorized,
+                                                       policy: policy, vpnStatus: vpn)
+        guard token == generation, report.issues.isEmpty else { return .notReady(report) }
+        let restorationSource: AssociationCredentialSource =
+            credentialStorage.storedNetworks.contains(previous) ? .storedCopy : .systemManaged
+        let vpnProvider = vpnProvider
+        let result = await associationExperiment.run(
+            previous: previous, candidate: candidate, source: source, restorationSource: restorationSource,
+            guardrails: { [weak self] in
+                guard await vpnProvider.sample() == .notDetected else { return false }
+                return await MainActor.run { [weak self] in
+                    guard let self else { return false }
+                    return token == generation && !sleeping && authorized
+                }
+            })
+        record(.associationExperiment, "Association experiment finished: \(AssociationExperimentText.outcome(result.outcome)).")
+        return .finished(result)
+    }
+
+    func stopAssociationExperiment() {
+        Task { await associationExperiment.requestStop() }
+    }
+
     func requestLocation() {
         guard let location else { return }
         if authorization == .notDetermined {

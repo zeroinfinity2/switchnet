@@ -27,7 +27,9 @@ struct MacOSWiFiProvider: WiFiProvider {
                 let configuration = interface?.configuration()
                 let profiles = configuration?.networkProfiles.compactMap { $0 as? CWNetworkProfile } ?? []
                 let supported = Set(profiles.compactMap { profile -> NetworkID? in
-                    guard profile.security == .wpa2Personal, let ssid = profile.ssidData else { return nil }
+                    // WPA/WPA2 and WPA2/WPA3 profiles take the same passphrase as WPA2 Personal.
+                    guard [.wpa2Personal, .wpaPersonalMixed, .wpa3Transition].contains(profile.security),
+                          let ssid = profile.ssidData else { return nil }
                     return NetworkID(ssid: ssid, security: profile.security.rawValue)
                 })
                 let scan = authorized && before.state == .connected ? try? Self.readScan() : nil
@@ -43,16 +45,24 @@ struct MacOSWiFiProvider: WiFiProvider {
         }
     }
 
-    private static func readLink() -> Link {
+    static func readLink() -> Link {
         guard let interface = CWWiFiClient.shared().interface() else { return Link(state: .unavailable) }
         guard interface.powerOn() else { return Link(state: .disabled) }
 
         let ssid = interface.ssidData()
-        let security = interface.security()
+        let negotiated = interface.security().rawValue
+        // Identify the connection by its saved profile so it matches scans and preferences.
+        let profiles = Set(interface.configuration()?.networkProfiles.compactMap { item -> NetworkID? in
+            guard let profile = item as? CWNetworkProfile, let ssid = profile.ssidData else { return nil }
+            return NetworkID(ssid: ssid, security: profile.security.rawValue)
+        } ?? [])
         let rssi = interface.rssiValue()
         let rate = interface.transmitRate()
         let state: RadioState = ssid != nil || rssi < 0 || rate > 0 ? .connected : .disconnected
-        return Link(state: state, network: ssid.map { NetworkID(ssid: $0, security: security.rawValue) },
+        return Link(state: state, network: ssid.map {
+                        NetworkID.savedProfile(ssid: $0, negotiatedSecurity: negotiated, among: profiles)
+                            ?? NetworkID(ssid: $0, security: negotiated)
+                    },
                     bssid: interface.bssid(), signal: signal(rssi, interface.noiseMeasurement(), interface.wlanChannel()),
                     rate: rate > 0 ? rate : nil)
     }

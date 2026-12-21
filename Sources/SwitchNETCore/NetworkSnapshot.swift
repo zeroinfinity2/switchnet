@@ -11,6 +11,27 @@ public struct NetworkID: Codable, Hashable, Sendable {
     }
 
     public var name: String { String(data: ssid, encoding: .utf8) ?? "Non-UTF-8 network" }
+
+    /// CoreWLAN security raw values a saved profile's security family accepts. An interface
+    /// reports the negotiated method (for example WPA2 Personal) while macOS saves the profile
+    /// as a family such as WPA2/WPA3 transition.
+    static let profileFamilies: [Int: Set<Int>] = [
+        3: [2, 4],              // WPA/WPA2 Personal
+        5: [2, 3, 4, 11, 13],   // Personal
+        8: [7, 9],              // WPA/WPA2 Enterprise
+        10: [7, 8, 9, 12],      // Enterprise
+        13: [4, 11],            // WPA2/WPA3 Personal transition
+        15: [0, 14]             // OWE transition
+    ]
+
+    /// The saved profile for a connection's SSID and negotiated security: an exact match first,
+    /// otherwise the profile whose security family includes it.
+    public static func savedProfile(ssid: Data, negotiatedSecurity: Int, among profiles: Set<NetworkID>) -> NetworkID? {
+        let sameSSID = profiles.filter { $0.ssid == ssid }
+        if let exact = sameSSID.first(where: { $0.security == negotiatedSecurity }) { return exact }
+        return sameSSID.filter { profileFamilies[$0.security]?.contains(negotiatedSecurity) == true }
+            .min { $0.security < $1.security }
+    }
 }
 
 public enum RadioState: Sendable {

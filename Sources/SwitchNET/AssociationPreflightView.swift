@@ -20,7 +20,7 @@ struct AssociationPreflightView: View {
                 Picker("Saved alternative", selection: $candidate) {
                     Text("Choose a network").tag(Optional<NetworkID>.none)
                     ForEach(alternatives, id: \.self) { network in
-                        Text(network.name).tag(Optional(network))
+                        Text("\(network.name) · \(MacOSSavedCredentialProbe.securityLabel(network))").tag(Optional(network))
                     }
                 }
                 .disabled(task != nil)
@@ -35,6 +35,14 @@ struct AssociationPreflightView: View {
                     ForEach(report.issues, id: \.self) { issue in
                         Label(issue.rawValue, systemImage: "exclamationmark.circle")
                             .font(.callout)
+                    }
+                    if report.issues.contains(.securityScope) {
+                        if let current = model.link.network {
+                            Text("Current network: \(MacOSSavedCredentialProbe.securityLabel(current))").font(.callout)
+                        }
+                        if let candidate {
+                            Text("Candidate: \(MacOSSavedCredentialProbe.securityLabel(candidate))").font(.callout)
+                        }
                     }
                     Text("Credential reuse, authorization prompts and hardware rollback remain unverified. This result does not enable switching. Recheck before planning a test.")
                         .foregroundStyle(.secondary)

@@ -310,6 +310,7 @@ struct SettingsView: View {
 
     @ViewBuilder private var advanced: some View {
         AssociationPreflightView(model: model)
+        AssociationExperimentView(model: model)
         NetworkCredentialStorageView(model: model)
         CredentialAccessView(model: model)
         SwitchingSimulationView()

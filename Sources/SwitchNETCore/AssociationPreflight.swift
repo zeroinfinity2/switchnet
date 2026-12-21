@@ -20,7 +20,7 @@ public struct AssociationPreflight: Sendable {
         case vpn = "Resolve VPN activity or uncertainty before a hardware test"
         case adminUnknown = "Association administration policy unavailable"
         case adminRequired = "Administrator authorization needs a separate test plan"
-        case securityScope = "Initial test plan requires two WPA2 Personal profiles"
+        case securityScope = "Initial test plan requires WPA2, WPA/WPA2 or WPA2/WPA3 Personal profiles"
     }
 
     public let issues: [Issue]

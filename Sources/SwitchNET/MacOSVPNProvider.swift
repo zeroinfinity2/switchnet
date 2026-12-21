@@ -45,21 +45,20 @@ struct MacOSVPNProvider: VPNStatusProvider {
         }
 
         var interfaces: UnsafeMutablePointer<ifaddrs>?
-        var tunnel = false
+        var names = Set<String>()
         if getifaddrs(&interfaces) == 0 {
             defer { freeifaddrs(interfaces) }
             var item = interfaces
             while let current = item {
                 let entry = current.pointee
-                let name = String(cString: entry.ifa_name)
-                if entry.ifa_flags & UInt32(IFF_UP) != 0,
-                   ["utun", "tun", "tap", "ppp", "ipsec"].contains(where: name.hasPrefix) {
-                    tunnel = true
-                }
+                if entry.ifa_flags & UInt32(IFF_UP) != 0 { names.insert(String(cString: entry.ifa_name)) }
                 item = entry.ifa_next
             }
         } else {
             complete = false
+        }
+        let tunnel = names.contains { name in
+            VPNStatus.isVPNTunnel(name: name, addresses: MacOSLocalNetworkProvider.addresses(on: name) ?? [])
         }
         return .resolve(activeService: active, tunnelObserved: tunnel, inspectionComplete: complete)
     }
