@@ -22,15 +22,17 @@ public enum ManualSwitching {
     }
 
     public static func check(enabled: Bool, previous: NetworkID?, candidate: NetworkID, stored: Set<NetworkID>,
-                             policy: SwitchingPolicy, vpnStatus: VPNStatus, busy: Bool) -> Ineligible? {
+                             policy: SwitchingPolicy, vpnStatus: VPNStatus, busy: Bool,
+                             disconnected: Bool = false) -> Ineligible? {
         guard enabled else { return .disabled }
-        guard let previous else { return .notConnected }
+        // A join from a disconnected Wi-Fi interface has nothing to restore, so needs no previous copy.
+        guard previous != nil || disconnected else { return .notConnected }
         guard previous != candidate else { return .alreadyConnected }
         guard !policy.excluded.contains(candidate) else { return .excluded }
         guard AssociationScope.securityTypes.contains(candidate.security),
-              AssociationScope.securityTypes.contains(previous.security) else { return .security }
+              previous.map({ AssociationScope.securityTypes.contains($0.security) }) ?? true else { return .security }
         guard stored.contains(candidate) else { return .candidateCopy }
-        guard stored.contains(previous) else { return .previousCopy }
+        guard previous.map(stored.contains) ?? true else { return .previousCopy }
         guard vpnStatus == .notDetected else { return .vpn }
         guard !busy else { return .busy }
         return nil

@@ -49,6 +49,8 @@ public actor AssociationExperiment {
 
     public enum Step: Equatable, Sendable {
         case confirmedPreviousConnection
+        /// No network was connected, so there is nothing to restore if the join fails.
+        case confirmedNoConnection
         case requestedAssociation(AssociationCredentialSource)
         case associationReturned(AssociationAttempt, milliseconds: Int)
         case verifiedAssociation(bssid: String?)
@@ -91,7 +93,8 @@ public actor AssociationExperiment {
     public func requestStop() { if running { stopRequested = true } }
 
     /// - Parameter guardrails: Returns false after sleep, permission, VPN or monitoring changes.
-    public func run(previous: NetworkID, candidate: NetworkID, source: AssociationCredentialSource,
+    /// - Parameter previous: nil joins from a disconnected state, with no restoration.
+    public func run(previous: NetworkID?, candidate: NetworkID, source: AssociationCredentialSource,
                     restorationSource: AssociationCredentialSource,
                     guardrails: @escaping @Sendable () async -> Bool) async -> Result {
         guard !running else { return Result(outcome: .busy, steps: []) }
@@ -103,7 +106,8 @@ public actor AssociationExperiment {
         guard await controller.link().network == previous else {
             return Result(outcome: .connectionChanged, steps: steps)
         }
-        steps.append(.confirmedPreviousConnection)
+        steps.append(previous == nil ? .confirmedNoConnection : .confirmedPreviousConnection)
+        let allowed = Set([candidate] + (previous.map { [$0] } ?? []))
         guard await guardrails() else {
             return Result(outcome: .failed(.guardrail, .notAttempted), steps: steps + [.guardrailTripped])
         }
@@ -124,7 +128,7 @@ public actor AssociationExperiment {
                                  restorationSource: restorationSource, steps: steps + [.stopRequested])
         }
 
-        switch await waitForNetwork(candidate, allowed: [candidate, previous]) {
+        switch await waitForNetwork(candidate, allowed: allowed) {
         case .reached(let link):
             steps.append(.verifiedAssociation(bssid: link.bssid))
         case .userChanged:
@@ -189,10 +193,16 @@ public actor AssociationExperiment {
         }
     }
 
-    private func recover(_ failure: Failure, previous: NetworkID, candidate: NetworkID,
+    private func recover(_ failure: Failure, previous: NetworkID?, candidate: NetworkID,
                          restorationSource: AssociationCredentialSource, steps: [Step]) async -> Result {
         var steps = steps
         let current = await controller.link().network
+        guard let previous else {
+            if let current, current != candidate {
+                return Result(outcome: .supersededByUser, steps: steps + [.userChangedConnection])
+            }
+            return Result(outcome: .failed(failure, .notAttempted), steps: steps)
+        }
         if current == previous {
             return Result(outcome: .failed(failure, .previousConnectionRetained), steps: steps)
         }
@@ -261,6 +271,7 @@ public enum AssociationExperimentText {
     public static func step(_ step: AssociationExperiment.Step, previous: String, candidate: String) -> String {
         switch step {
         case .confirmedPreviousConnection: "Confirmed the current connection is \(previous)."
+        case .confirmedNoConnection: "Confirmed no network is connected; a failed join will not restore one."
         case .requestedAssociation(let source): "Asked macOS to join \(candidate) using the \(source.rawValue)."
         case let .associationReturned(attempt, ms): "Join call returned after \(ms) ms: \(Self.attempt(attempt))."
         case .verifiedAssociation(let bssid): "Connected to \(candidate)\(bssid.map { " via access point \($0)" } ?? "")."

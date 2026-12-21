@@ -79,7 +79,18 @@ final class MenuBarController: NSObject, NSApplicationDelegate, UNUserNotificati
     }
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
-        await showHistory()
+        let action = response.actionIdentifier
+        guard response.notification.request.content.categoryIdentifier == RecommendationNotifications.hotspotCategory else {
+            await showHistory()
+            return
+        }
+        await MainActor.run {
+            switch action {
+            case RecommendationNotifications.hotspotSwitchAction: model.acceptHotspotOffer()
+            case RecommendationNotifications.hotspotDeclineAction: model.declineHotspotOffer()
+            default: togglePopover()
+            }
+        }
     }
 
     @objc private func sleep() { model.setSleeping(true) }

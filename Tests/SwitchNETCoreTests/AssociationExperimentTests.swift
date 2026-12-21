@@ -181,3 +181,30 @@ private actor Counter {
     private var value = 0
     func next() -> Int { value += 1; return value }
 }
+
+@Suite struct DisconnectedAssociationTests {
+    private func runDisconnected(_ controller: FakeController) async -> AssociationExperiment.Result {
+        await AssociationExperiment(controller: controller, timing: fastTiming())
+            .run(previous: nil, candidate: office, source: .storedCopy, restorationSource: .storedCopy, guardrails: { true })
+    }
+
+    @Test func joinsFromNoConnection() async {
+        let controller = FakeController(current: nil, joins: [])
+        let result = await runDisconnected(controller)
+        #expect(result.outcome == .accepted(bssid: "aa:bb", local: configured))
+        #expect(result.steps.first == .confirmedNoConnection)
+    }
+
+    @Test func aFailedJoinFromNoConnectionRestoresNothing() async {
+        let controller = FakeController(current: nil, joins: [.init(attempt: .failed(domain: "test", code: 1), landsOn: nil)])
+        let result = await runDisconnected(controller)
+        #expect(result.outcome == .failed(.association(.failed(domain: "test", code: 1)), .notAttempted))
+        #expect(await controller.requestCount() == 1)
+    }
+
+    @Test func refusesWhenAConnectionAppearedFirst() async {
+        let controller = FakeController(current: home, joins: [])
+        #expect(await runDisconnected(controller).outcome == .connectionChanged)
+        #expect(await controller.requestCount() == 0)
+    }
+}

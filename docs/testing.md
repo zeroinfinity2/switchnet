@@ -89,6 +89,10 @@ On December 20, 2026 at 21:21, after the recommendation fix, the user walked fro
 
 On December 21, 2026 at 05:08 the user set the mode to Automatic and connected to the extender's 2.4 GHz network. SwitchNET started checking the router's 5 GHz network 65 seconds later, recommended it 13 seconds after that and switched automatically 4 seconds later, connecting at 05:10:03 using the stored copies. Still unchecked: Stay Connected, pause and resume, the attempt limit, a failed automatic switch with restoration, and a VPN or sleep during a switch.
 
+## Personal hotspot detection
+
+On December 21, 2026 the development Mac was connected to an iPhone Personal Hotspot. macOS reported the Wi-Fi path as expensive and constrained. Of about 30 networks in the scan, only the hotspot carried the Apple vendor element with type 6 (`00:17:F2:06`); other access points carried no Apple element of that type. After the change SwitchNET reported that it was on a personal hotspot with no usable saved Wi-Fi nearby. An Android hotspot, a hotspot in range while on regular Wi-Fi, and leaving a hotspot for home Wi-Fi remain unchecked.
+
 ## v1.0.0 release checklist
 
 Run on the development Mac with the current dev build, Manual switching on, and SwitchNET stored copies for every network involved (Settings › Advanced › Per-network credential storage). Read results in the menu bar and Connection History. Each row takes a few minutes; rows can be done on different days.
@@ -104,6 +108,7 @@ Run on the development Mac with the current dev build, Manual switching on, and 
 | 7 | Manual change | Mode Automatic. While on the faster network, choose the slower network in the macOS Wi-Fi menu. | No automatic switch for 5 minutes; the menu says the network was changed outside SwitchNET and when switching resumes. Afterwards SwitchNET may switch back. A Switch button choice holds the same way. |
 | 8 | Sleep | Mode Automatic. Sleep the Mac on the slower network for a few minutes, then wake it. | No switch during sleep or the first seconds after wake; normal behavior resumes afterwards. |
 | 9 | VPN | Mode Automatic. Turn on a VPN while on the slower network. | No switch while the VPN is on; the menu says switching is unavailable while a VPN is active. Skip if no VPN client is installed. |
+| 11 | Hotspot | Mode Automatic. Connect to your phone's hotspot, then come home. | The menu shows *Personal hotspot*. At home SwitchNET switches to saved Wi-Fi within about a minute of the 5-minute hold ending (or recommends it in Monitor Only). Away from saved Wi-Fi, with a weak or no connection, the menu and a notification ask to join the hotspot; Switch joins it and Not now holds it for 30 minutes. It never joins a hotspot without a yes. |
 | 10 | Monitor Only | Mode Monitor Only. Repeat row 1. | Recommends only; never switches. |
 
 Record the date and outcome per row. Verification on macOS 14 and 15 needs additional hosts.

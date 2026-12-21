@@ -28,7 +28,7 @@ public enum OptimizationProfile: String, Codable, CaseIterable, Identifiable, Se
 }
 
 public enum RecommendationBasis: String, Codable, Sendable {
-    case phyRate, gatewayLatency, signalStability, recovery, estimatedRate
+    case phyRate, gatewayLatency, signalStability, recovery, estimatedRate, leaveHotspot
 
     /// Throughput evidence from the current scan stands in for prior PHY rates.
     fileprivate func satisfies(_ required: RecommendationBasis) -> Bool {
@@ -42,6 +42,7 @@ public enum RecommendationBasis: String, Codable, Sendable {
         case .signalStability: "Prior samples suggest more stable Wi-Fi signal quality on \(network.name)."
         case .recovery: "\(network.name) is a stable recovery option."
         case .estimatedRate: "The current scan suggests a much faster Wi-Fi link on \(network.name)."
+        case .leaveHotspot: "\(network.name) is available. Switching saves the hotspot's cellular data."
         }
     }
 }

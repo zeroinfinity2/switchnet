@@ -95,12 +95,15 @@ public struct Candidate: Sendable {
     public let bssid: String?
     public let signal: Signal
     public let supportedPHYs: Set<WiFiPHY>
+    /// The access point advertises a metered, phone-shared connection (iPhone or Android Personal Hotspot).
+    public let isHotspot: Bool
 
-    public init(network: NetworkID, bssid: String?, signal: Signal, supportedPHYs: Set<WiFiPHY> = []) {
+    public init(network: NetworkID, bssid: String?, signal: Signal, supportedPHYs: Set<WiFiPHY> = [], isHotspot: Bool = false) {
         self.network = network
         self.bssid = bssid
         self.signal = signal
         self.supportedPHYs = supportedPHYs
+        self.isHotspot = isHotspot
     }
 }
 
@@ -124,10 +127,13 @@ public struct NetworkSnapshot: Sendable {
     public let link: Link
     public let identifiersAvailable: Bool
     public let date: Date
+    /// macOS marks the current Wi-Fi path as expensive, as it does for a Personal Hotspot.
+    public let onHotspot: Bool
 
-    public init(link: Link, identifiersAvailable: Bool, date: Date) {
+    public init(link: Link, identifiersAvailable: Bool, date: Date, onHotspot: Bool = false) {
         self.link = link
         self.identifiersAvailable = identifiersAvailable
         self.date = date
+        self.onHotspot = onHotspot
     }
 }

@@ -14,7 +14,7 @@ public enum SwitchingMode: String, Codable, CaseIterable, Identifiable, Sendable
     public var summary: String {
         switch self {
         case .monitorOnly: "Recommends networks. You switch from the menu bar or macOS."
-        case .stayConnected: "Switches on its own only when the current connection turns weak."
+        case .stayConnected: "Switches on its own only when the current connection turns weak, or to leave a personal hotspot for saved Wi-Fi."
         case .automatic: "Switches on its own when another saved network is clearly better."
         }
     }
@@ -29,6 +29,7 @@ public enum AutomaticSwitching {
         case upgradeInStayConnected
         case rateLimited(until: Date)
         case userChoice(until: Date)
+        case hotspot
         case ineligible(ManualSwitching.Ineligible)
 
         public var isIneligible: Bool {
@@ -44,6 +45,7 @@ public enum AutomaticSwitching {
             case .upgradeInStayConnected: "Stay Connected switches only when the current connection is weak."
             case .rateLimited(let until): "Too many automatic switches recently. Next allowed at \(until.formatted(date: .omitted, time: .shortened))."
             case .userChoice(let until): "The network was changed outside SwitchNET. No automatic switch until \(until.formatted(date: .omitted, time: .shortened))."
+            case .hotspot: "SwitchNET asks before joining a personal hotspot."
             case .ineligible(let reason): reason.rawValue
             }
         }
@@ -59,19 +61,23 @@ public enum AutomaticSwitching {
     ///   - pausedUntil: `.distantFuture` pauses indefinitely; a past date means not paused.
     ///   - attempts: Start times of earlier automatic attempts.
     ///   - userChoiceAt: When the network last changed outside SwitchNET, or by a Switch button.
+    ///   - hotspots: Networks last seen advertising a phone hotspot. Never joined automatically.
     ///   - eligibility: `ManualSwitching.check` for the candidate, with switching enabled.
     public static func check(mode: SwitchingMode, decision: Decision, currentRSSI: Int?, policy: SwitchingPolicy,
-                             pausedUntil: Date?, attempts: [Date], userChoiceAt: Date? = nil, now: Date,
+                             pausedUntil: Date?, attempts: [Date], userChoiceAt: Date? = nil,
+                             hotspots: Set<NetworkID> = [], now: Date,
                              eligibility: (NetworkID) -> ManualSwitching.Ineligible?) -> Result<NetworkID, Hold> {
         guard mode != .monitorOnly else { return .failure(.monitorOnly) }
         if let pausedUntil, pausedUntil > now {
             return .failure(.paused(until: pausedUntil == .distantFuture ? nil : pausedUntil))
         }
-        guard case .recommend(let candidate, _, _) = decision else { return .failure(.noRecommendation) }
+        guard case .recommend(let candidate, _, let basis) = decision else { return .failure(.noRecommendation) }
+        guard !hotspots.contains(candidate) else { return .failure(.hotspot) }
         if let userChoiceAt, now.timeIntervalSince(userChoiceAt) < userChoiceHold {
             return .failure(.userChoice(until: userChoiceAt.addingTimeInterval(userChoiceHold)))
         }
-        if mode == .stayConnected {
+        // Leaving a hotspot for regular Wi-Fi keeps you connected and saves cellular data, so both modes act on it.
+        if mode == .stayConnected, basis != .leaveHotspot {
             guard let currentRSSI, Double(currentRSSI) < policy.weakThreshold else {
                 return .failure(.upgradeInStayConnected)
             }

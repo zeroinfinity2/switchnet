@@ -34,3 +34,16 @@ import Testing
                                       policy: SwitchingPolicy(), vpnStatus: .notDetected, busy: false) == .notConnected)
     }
 }
+
+@Suite struct DisconnectedSwitchingTests {
+    private let candidate = NetworkID(ssid: Data("Phone".utf8), security: 4)
+
+    @Test func aDisconnectedJoinNeedsOnlyTheCandidateCopy() {
+        #expect(ManualSwitching.check(enabled: true, previous: nil, candidate: candidate, stored: [candidate],
+                                      policy: SwitchingPolicy(), vpnStatus: .notDetected, busy: false) == .notConnected)
+        #expect(ManualSwitching.check(enabled: true, previous: nil, candidate: candidate, stored: [candidate],
+                                      policy: SwitchingPolicy(), vpnStatus: .notDetected, busy: false, disconnected: true) == nil)
+        #expect(ManualSwitching.check(enabled: true, previous: nil, candidate: candidate, stored: [],
+                                      policy: SwitchingPolicy(), vpnStatus: .notDetected, busy: false, disconnected: true) == .candidateCopy)
+    }
+}

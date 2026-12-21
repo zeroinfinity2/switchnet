@@ -128,6 +128,16 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
         mock || authorization == .authorizedAlways
     }
 
+    /// macOS marks the Wi-Fi path expensive on a Personal Hotspot.
+    var onHotspot: Bool { link.state == .connected && observedPath?.isExpensive == true }
+
+    /// Saved networks last seen advertising a phone hotspot, including the current one.
+    var hotspots: Set<NetworkID> {
+        var set = Set(nearbyAccessPoints.filter(\.isHotspot).map(\.network))
+        if onHotspot, let network = link.network { set.insert(network) }
+        return set
+    }
+
     var known: [Candidate] {
         Dictionary(grouping: nearbyAccessPoints, by: \.network).values.compactMap { items in
             items.max { ($0.signal.rssi ?? -200) < ($1.signal.rssi ?? -200) }
@@ -350,6 +360,42 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
     @ObservationIgnored private var ownJoin: NetworkID?
     /// When the network last changed outside SwitchNET (the user in macOS, or macOS on its own) or by a Switch button.
     @ObservationIgnored private var userChoiceAt: Date?
+    /// A hotspot SwitchNET is asking to join, shown in the menu bar and in a notification.
+    private(set) var hotspotOffer: NetworkID?
+    @ObservationIgnored private var declinedHotspots: [NetworkID: Date] = [:]
+
+    func hotspotOfferIneligibility(_ candidate: NetworkID) -> ManualSwitching.Ineligible? {
+        ManualSwitching.check(enabled: !mock, previous: link.network, candidate: candidate,
+                              stored: credentialStorage.storedNetworks, policy: policy, vpnStatus: vpnStatus,
+                              busy: associationRunning || switchPending || sleeping,
+                              disconnected: link.state == .disconnected)
+    }
+
+    func acceptHotspotOffer() {
+        guard let candidate = hotspotOffer, hotspotOfferIneligibility(candidate) == nil else { return }
+        hotspotOffer = nil
+        recommendationNotifications.withdrawHotspotQuestion()
+        performSwitch(to: candidate, automatic: false, allowDisconnected: true)
+    }
+
+    func declineHotspotOffer() {
+        guard let candidate = hotspotOffer else { return }
+        declinedHotspots[candidate] = .now
+        hotspotOffer = nil
+        recommendationNotifications.withdrawHotspotQuestion()
+        record(.manualSwitch, "Declined joining a personal hotspot for 30 minutes.")
+    }
+
+    private func updateHotspotOffer() {
+        let offer = HotspotOffer.candidate(for: decision, hotspots: hotspots, declined: declinedHotspots, now: .now)
+        guard offer != hotspotOffer else { return }
+        hotspotOffer = offer
+        if let offer {
+            if hotspotOfferIneligibility(offer) == nil { recommendationNotifications.askToJoinHotspot(named: offer.name) }
+        } else {
+            recommendationNotifications.withdrawHotspotQuestion()
+        }
+    }
     @ObservationIgnored private var resumeTask: Task<Void, Never>?
 
     var isPaused: Bool { pausedUntil.map { $0 > .now } ?? false }
@@ -395,9 +441,11 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
 
     /// Acts on the current recommendation when the mode allows it and every safeguard passes.
     private func considerAutomaticSwitch() {
+        updateHotspotOffer()
         let result = AutomaticSwitching.check(
             mode: switchingMode, decision: decision, currentRSSI: link.signal.rssi, policy: policy,
-            pausedUntil: pausedUntil, attempts: automaticAttempts, userChoiceAt: userChoiceAt, now: .now,
+            pausedUntil: pausedUntil, attempts: automaticAttempts, userChoiceAt: userChoiceAt,
+            hotspots: hotspots, now: .now,
             eligibility: { [unowned self] candidate in
                 ManualSwitching.check(enabled: !mock, previous: link.network, candidate: candidate,
                                       stored: credentialStorage.storedNetworks, policy: policy, vpnStatus: vpnStatus,
@@ -413,12 +461,12 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
         }
     }
 
-    private func performSwitch(to candidate: NetworkID, automatic: Bool) {
+    private func performSwitch(to candidate: NetworkID, automatic: Bool, allowDisconnected: Bool = false) {
         manualSwitchResult = nil
         switchPending = true
         let previous = link.network
         Task {
-            let run = await join(candidate, source: .storedCopy)
+            let run = await join(candidate, source: .storedCopy, allowDisconnected: allowDisconnected)
             if case .finished(let result) = run {
                 if case .accepted = result.outcome { ownJoin = candidate } else { ownJoin = previous }
                 if !automatic, case .accepted = result.outcome { userChoiceAt = .now }
@@ -450,14 +498,18 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
 
     /// Rechecks readiness immediately before joining, pauses monitoring for the run and
     /// stops at sleep, permission, VPN or monitoring changes.
-    private func join(_ candidate: NetworkID, source: AssociationCredentialSource) async -> AssociationExperimentRun {
+    /// - Parameter allowDisconnected: Join with no current connection, and so nothing to restore. Only for user-approved switches.
+    private func join(_ candidate: NetworkID, source: AssociationCredentialSource,
+                      allowDisconnected: Bool = false) async -> AssociationExperimentRun {
         // A routine refresh or scan may be in flight when the user clicks; let it finish first.
         let deadline = ContinuousClock.now + .seconds(15)
         while refreshing, !associationRunning, ContinuousClock.now < deadline {
             try? await Task.sleep(for: .milliseconds(250))
         }
         guard !mock, !sleeping, !refreshing, !associationRunning,
-              let previous = link.network, let provider = provider as? MacOSWiFiProvider else { return .notReady(nil) }
+              link.network != nil || (allowDisconnected && link.state == .disconnected),
+              let provider = provider as? MacOSWiFiProvider else { return .notReady(nil) }
+        let previous = link.network
         refreshing = true
         associationRunning = true
         let token = generation
@@ -473,10 +525,11 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
         }
         let vpn = await vpnProvider.sample()
         let report = await provider.associationPreflight(candidate: candidate, authorized: authorized,
-                                                       policy: policy, vpnStatus: vpn)
+                                                       policy: policy, vpnStatus: vpn,
+                                                       allowDisconnected: allowDisconnected)
         guard token == generation, report.issues.isEmpty else { return .notReady(report) }
         let restorationSource: AssociationCredentialSource =
-            credentialStorage.storedNetworks.contains(previous) ? .storedCopy : .systemManaged
+            previous.map(credentialStorage.storedNetworks.contains) ?? true ? .storedCopy : .systemManaged
         let vpnProvider = vpnProvider
         let result = await associationExperiment.run(
             previous: previous, candidate: candidate, source: source, restorationSource: restorationSource,
@@ -604,7 +657,8 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
         }
 
         noteNetworkChange()
-        let updated = engine.evaluate(NetworkSnapshot(link: link, identifiersAvailable: authorized, date: .now),
+        let updated = engine.evaluate(NetworkSnapshot(link: link, identifiersAvailable: authorized, date: .now,
+                                                      onHotspot: onHotspot),
                                       freshScan: scan, policy: policy,
                                       profiles: history.snapshot.performanceProfiles ?? PerformanceProfiles(),
                                       vpnStatus: vpnStatus)

@@ -2,6 +2,10 @@
 
 ## Unreleased · v1.0.0 (in progress)
 
+- Recognize personal hotspots. The current connection counts as a hotspot when macOS marks its path expensive; nearby networks count when their beacon carries the vendor element iPhone and Android hotspots advertise (Apple OUI 00:17:F2, type 6). The menu bar labels both.
+- Ask before joining a hotspot, in every switching mode. SwitchNET recommends one only when the connection is weak or Wi-Fi is disconnected and no regular saved network is usable; the menu bar and a notification offer Switch or Not now, and Not now holds that hotspot for 30 minutes. The question is sent whenever macOS allows SwitchNET notifications.
+- Join from a disconnected Wi-Fi interface after the user approves, as with a hotspot offer. Nothing is restored if such a join fails, and automatic switching still leaves reconnecting regular networks to macOS.
+- While on a hotspot, recommend any saved Wi-Fi network with a usable signal (−67 dBm or better) to save cellular data; Automatic and Stay Connected both act on it.
 - Add switching modes in Settings › General: Monitor Only (default), Stay Connected and Automatic. Stay Connected switches on its own only when the current connection is weak (below −67 dBm); Automatic also acts on upgrade recommendations. Both use the manual switching join path, need stored copies of both networks, and stop for a VPN, sleep or a switch in progress.
 - Limit automatic switching to 3 attempts in 30 minutes, on top of the existing switch and failure cooldowns. A failed switch rejoins the previous network.
 - Hold automatic switching for 5 minutes after the network changes outside SwitchNET, whether you chose it in macOS or macOS joined it on its own, and after a Switch button switch. Reconnecting to the same network after a drop or wake does not count.

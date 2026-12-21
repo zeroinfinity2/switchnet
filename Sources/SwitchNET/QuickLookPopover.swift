@@ -18,7 +18,7 @@ struct QuickLookPopover: View {
     }
 
     private var linkDetails: [String] {
-        [model.link.signal.band, model.link.signal.channel.map { "Ch \($0)" },
+        [model.onHotspot ? "Personal hotspot" : nil, model.link.signal.band, model.link.signal.channel.map { "Ch \($0)" },
          model.link.rate.map { "PHY \(Int($0)) Mbps" }].compactMap { $0 }
     }
 
@@ -152,9 +152,10 @@ struct QuickLookPopover: View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(model.known, id: \.network) { item in
                 HStack(spacing: 8) {
-                    Image(systemName: "wifi")
+                    Image(systemName: item.isHotspot ? "personalhotspot" : "wifi")
                         .foregroundStyle(.secondary)
-                        .accessibilityHidden(true)
+                        .help(item.isHotspot ? "Personal hotspot" : "")
+                        .accessibilityLabel(item.isHotspot ? "Personal hotspot" : "")
                     Text(item.network.name)
                         .lineLimit(1)
                         .help(item.network.name)
@@ -233,6 +234,25 @@ struct QuickLookPopover: View {
                 .font(.callout)
                 .foregroundStyle(result.succeeded ? Color.secondary : Color.orange)
                 .fixedSize(horizontal: false, vertical: true)
+        } else if let hotspot = model.hotspotOffer {
+            VStack(alignment: .leading, spacing: 6) {
+                Label("Join personal hotspot \(hotspot.name)? It uses cellular data.", systemImage: "personalhotspot")
+                    .font(.callout)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let reason = model.hotspotOfferIneligibility(hotspot) {
+                    Text(reason.rawValue).font(.caption).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button("Not now") { model.declineHotspotOffer() }
+                        .controlSize(.small)
+                } else {
+                    HStack {
+                        Button("Switch") { model.acceptHotspotOffer() }
+                            .keyboardShortcut(.defaultAction)
+                        Button("Not now") { model.declineHotspotOffer() }
+                    }
+                    .controlSize(.small)
+                }
+            }
         } else if let network = recommendedNetwork, !model.mock, model.manualSwitchingEnabled || model.automaticHold != nil {
             VStack(alignment: .leading, spacing: 4) {
                 if let hold = model.automaticHold, !(model.manualSwitchingEnabled && hold.isIneligible) {

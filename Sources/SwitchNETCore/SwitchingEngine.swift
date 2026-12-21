@@ -107,6 +107,7 @@ public struct SwitchingEngine: Sendable {
     private var currentRSSI: Double?
     private var currentPHYRate: Double?
     private var currentBand: String?
+    private var onHotspot = false
     private var currentID: NetworkID?
     private var currentBSSID: String?
     private var lastConnectedNetwork: NetworkID?
@@ -174,6 +175,7 @@ public struct SwitchingEngine: Sendable {
             currentRSSI = link.signal.rssi.map { smooth(currentRSSI, Double($0)) }
             currentPHYRate = link.rate.flatMap { $0.isFinite && $0 > 0 ? smooth(currentPHYRate, $0) : nil }
             currentBand = link.signal.band
+            onHotspot = snapshot.onHotspot
         }
 
         // Scans come as rarely as twice the scan interval on a strong link; allow that plus
@@ -205,14 +207,21 @@ public struct SwitchingEngine: Sendable {
         let included = candidates.filter { !policy.excluded.contains($0.network) }
         let samePurpose = included.filter { policy.preference(for: $0.network).purpose == purpose }
         var qualified: [String: Observation] = [:]
+        let currentHotspot = connected && onHotspot
         let ranked = samePurpose.compactMap { candidate -> (candidate: Candidate, record: Observation,
                                                            comparison: PerformanceComparison, rank: Double)? in
+            // Leaving a hotspot for regular Wi-Fi needs only a usable signal. A hotspot is only a way out of a weak link.
+            let leavesHotspot = currentHotspot && !candidate.isHotspot
+            if candidate.isHotspot, !currentHotspot, let currentRSSI, currentRSSI >= policy.weakThreshold { return nil }
             guard lastFailure[candidate.network].map({ now.timeIntervalSince($0) >= policy.failureCooldown }) ?? true,
                   let bssid = candidate.bssid, let rssi = candidate.signal.rssi,
-                  signalQualifies(Double(rssi), band: candidate.signal.band, policy: policy),
-                  let comparison = PerformanceComparison.assess(candidate, current: link, currentRate: currentPHYRate,
-                                                               currentRSSI: currentRSSI, profiles: profiles,
-                                                               policy: policy, date: now)
+                  leavesHotspot ? Double(rssi) >= policy.weakThreshold
+                                : signalQualifies(Double(rssi), band: candidate.signal.band, policy: policy),
+                  let comparison = leavesHotspot
+                      ? PerformanceComparison(score: 1 + Double(rssi) / 1000, basis: .leaveHotspot)
+                      : PerformanceComparison.assess(candidate, current: link, currentRate: currentPHYRate,
+                                                     currentRSSI: currentRSSI, profiles: profiles,
+                                                     policy: policy, date: now)
             else { return nil }
             let key = observationKey(candidate, bssid)
             guard qualified[key] == nil else { return nil }
@@ -230,10 +239,12 @@ public struct SwitchingEngine: Sendable {
             } else {
                 return nil
             }
-            guard signalQualifies(record.rssi, band: candidate.signal.band, policy: policy) else { return nil }
+            guard leavesHotspot ? record.rssi >= policy.weakThreshold
+                                : signalQualifies(record.rssi, band: candidate.signal.band, policy: policy) else { return nil }
             qualified[key] = record
             let priority = policy.preference(for: candidate.network).priority
-            return (candidate, record, comparison, comparison.score + priority.rankingAdjustment)
+            let hotspotPenalty = candidate.isHotspot && !currentHotspot ? 10.0 : 0
+            return (candidate, record, comparison, comparison.score + priority.rankingAdjustment - hotspotPenalty)
         }.sorted { left, right in
             if left.rank != right.rank { return left.rank > right.rank }
             if left.record.rssi != right.record.rssi { return left.record.rssi > right.record.rssi }
@@ -249,6 +260,9 @@ public struct SwitchingEngine: Sendable {
             }
             if samePurpose.contains(where: { $0.bssid == nil }) {
                 return .waiting("Access point identifiers are unavailable for stability checks.")
+            }
+            if currentHotspot {
+                return .stay("Connected to a personal hotspot. No saved Wi-Fi network nearby has a usable signal.")
             }
             if let currentRSSI, currentRSSI >= policy.weakThreshold {
                 return .stay("Current connection has a healthy signal. No verified performance advantage.")

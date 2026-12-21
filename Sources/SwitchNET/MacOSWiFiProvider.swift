@@ -18,8 +18,8 @@ struct MacOSWiFiProvider: WiFiProvider {
         }
     }
 
-    func associationPreflight(candidate: NetworkID, authorized: Bool,
-                              policy: SwitchingPolicy, vpnStatus: VPNStatus) async -> AssociationPreflight {
+    func associationPreflight(candidate: NetworkID, authorized: Bool, policy: SwitchingPolicy, vpnStatus: VPNStatus,
+                              allowDisconnected: Bool = false) async -> AssociationPreflight {
         await withCheckedContinuation { continuation in
             queue.async {
                 let before = Self.readLink()
@@ -32,7 +32,8 @@ struct MacOSWiFiProvider: WiFiProvider {
                           let ssid = profile.ssidData else { return nil }
                     return NetworkID(ssid: ssid, security: profile.security.rawValue)
                 })
-                var scan = authorized && before.state == .connected ? try? Self.readScan() : nil
+                let scannable = before.state == .connected || (allowDisconnected && before.state == .disconnected)
+                var scan = authorized && scannable ? try? Self.readScan() : nil
                 // A Mac connected on one band can skip channels of another in a general scan.
                 // Probe for a missing candidate by name before reporting it absent.
                 if let general = scan, !general.nearby.contains(where: { $0.network == candidate }),
@@ -45,7 +46,8 @@ struct MacOSWiFiProvider: WiFiProvider {
                     connectionUnchanged: before.state == after.state && before.network == after.network
                         && before.bssid == after.bssid,
                     administratorRequired: configuration?.requireAdministratorForAssociation,
-                    supportedTestNetworks: supported, policy: policy, vpnStatus: vpnStatus
+                    supportedTestNetworks: supported, policy: policy, vpnStatus: vpnStatus,
+                    allowDisconnected: allowDisconnected
                 )
                 if report.issues.contains(.candidateNotNearby) {
                     report.candidateScanNote = Self.scanNote(for: candidate, interface: interface)
@@ -116,9 +118,10 @@ struct MacOSWiFiProvider: WiFiProvider {
                 network.supportsPHYMode(mode) ? generation : nil
             })
             let metrics = signal(network.rssiValue, network.noiseMeasurement, network.wlanChannel)
+            let hotspot = Hotspot.advertised(in: network.informationElementData)
             return profiles.compactMap { id in
                 guard let security = securityByID[id], network.supportsSecurity(security) else { return nil }
-                return Candidate(network: id, bssid: network.bssid, signal: metrics, supportedPHYs: supported)
+                return Candidate(network: id, bssid: network.bssid, signal: metrics, supportedPHYs: supported, isHotspot: hotspot)
             }
         }
         return Scan(known: Set(securityByID.keys), nearby: nearby)

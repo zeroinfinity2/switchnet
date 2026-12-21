@@ -39,8 +39,38 @@ final class RecommendationNotifications {
 
     var available: Bool { center != nil }
 
+    nonisolated static let hotspotCategory = "switchnet.hotspot"
+    nonisolated static let hotspotSwitchAction = "switchnet.hotspot.switch"
+    nonisolated static let hotspotDeclineAction = "switchnet.hotspot.decline"
+    private static let hotspotRequestID = "switchnet.hotspot"
+
     func installDelegate(_ delegate: any UNUserNotificationCenterDelegate) {
         center?.delegate = delegate
+        center?.setNotificationCategories([UNNotificationCategory(
+            identifier: Self.hotspotCategory,
+            actions: [UNNotificationAction(identifier: Self.hotspotSwitchAction, title: "Switch"),
+                      UNNotificationAction(identifier: Self.hotspotDeclineAction, title: "Not now")],
+            intentIdentifiers: [])])
+    }
+
+    /// Asks to join a hotspot. Sent whenever macOS allows SwitchNET notifications, since it is a question
+    /// rather than a recommendation; the menu bar asks too.
+    func askToJoinHotspot(named name: String) {
+        guard let center else { return }
+        Task {
+            await refreshPermission()
+            guard permission == .available else { return }
+            let content = UNMutableNotificationContent()
+            content.title = "Join personal hotspot?"
+            content.body = "No better Wi-Fi is available. Joining \(name) uses its cellular data."
+            content.categoryIdentifier = Self.hotspotCategory
+            try? await center.add(UNNotificationRequest(identifier: Self.hotspotRequestID, content: content, trigger: nil))
+        }
+    }
+
+    func withdrawHotspotQuestion() {
+        center?.removeDeliveredNotifications(withIdentifiers: [Self.hotspotRequestID])
+        center?.removePendingNotificationRequests(withIdentifiers: [Self.hotspotRequestID])
     }
 
     func refreshPermission() async {

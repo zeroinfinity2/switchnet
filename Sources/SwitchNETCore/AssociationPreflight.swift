@@ -31,13 +31,14 @@ public struct AssociationPreflight: Sendable {
     public init(link: Link, scan: Scan?, candidate: NetworkID, locationAuthorized: Bool,
                 connectionUnchanged: Bool, administratorRequired: Bool?,
                 supportedTestNetworks: Set<NetworkID>, policy: SwitchingPolicy,
-                vpnStatus: VPNStatus, observedAt: Date = .now) {
+                vpnStatus: VPNStatus, allowDisconnected: Bool = false, observedAt: Date = .now) {
+        let joinsFromDisconnected = allowDisconnected && link.state == .disconnected
         var issues: [Issue] = []
         if link.state == .unavailable { issues.append(.radioUnavailable) }
         if link.state == .disabled { issues.append(.wifiDisabled) }
         if !locationAuthorized { issues.append(.permission) }
         if !connectionUnchanged { issues.append(.connectionChanged) }
-        if link.state != .connected || link.network == nil { issues.append(.currentIdentity) }
+        if !joinsFromDisconnected, link.state != .connected || link.network == nil { issues.append(.currentIdentity) }
         if let scan {
             let nearby = Set(scan.nearby.map(\.network))
             if !scan.known.contains(candidate) { issues.append(.candidateNotSaved) }
@@ -63,7 +64,7 @@ public struct AssociationPreflight: Sendable {
         default: break
         }
         if !supportedTestNetworks.contains(candidate)
-            || link.network.map({ !supportedTestNetworks.contains($0) }) != false {
+            || (!joinsFromDisconnected && link.network.map({ !supportedTestNetworks.contains($0) }) != false) {
             issues.append(.securityScope)
         }
         self.issues = issues
