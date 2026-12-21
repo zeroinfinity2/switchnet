@@ -25,6 +25,8 @@ public struct AssociationPreflight: Sendable {
 
     public let issues: [Issue]
     public let observedAt: Date
+    /// When the candidate is missing: how the raw scan saw its SSID, without identifiers.
+    public var candidateScanNote: String?
 
     public init(link: Link, scan: Scan?, candidate: NetworkID, locationAuthorized: Bool,
                 connectionUnchanged: Bool, administratorRequired: Bool?,

@@ -36,6 +36,9 @@ struct AssociationPreflightView: View {
                         Label(issue.rawValue, systemImage: "exclamationmark.circle")
                             .font(.callout)
                     }
+                    if let note = report.candidateScanNote {
+                        Text(note).font(.callout)
+                    }
                     if report.issues.contains(.securityScope) {
                         if let current = model.link.network {
                             Text("Current network: \(MacOSSavedCredentialProbe.securityLabel(current))").font(.callout)

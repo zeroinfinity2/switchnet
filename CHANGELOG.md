@@ -5,7 +5,7 @@
 - Identify the current connection by its saved profile when the interface reports the negotiated security, such as WPA2 Personal on a WPA2/WPA3 transition profile. The current network was previously treated as unsaved, absent from scans and as its own alternative. History and per-network evidence recorded before this change keep the old identity.
 - Stop reporting a possible VPN for macOS system tunnels that carry only link-local addresses. A tunnel now counts only with a routable address.
 - Accept WPA/WPA2 Personal and WPA2/WPA3 Personal transition profiles in the initial association test scope. Readiness and the experiment show each network's saved security type.
-- Add a one-shot association experiment in Advanced settings. It joins one chosen saved network after confirmation and a fresh readiness check, using either the macOS saved password or the SwitchNET stored copy. It verifies the connection and local IP, tries the previous network once on failure, never restores over a user's own network choice and records only the outcome in History. Joins use macOS's cached scan results and retry at most twice when macOS reports the interface busy.
+- Add a one-shot association experiment in Advanced settings. It joins one chosen saved network after confirmation and a fresh readiness check, using either the macOS saved password or the SwitchNET stored copy. It verifies the connection and local IP, tries the previous network once on failure, never restores over a user's own network choice and records only the outcome in History. Joins use macOS's cached scan results and retry at most twice when macOS reports the interface busy. Readiness probes for a candidate the general scan missed and explains what the scan saw.
 
 ## v0.2.0 · 2026-12-20
 

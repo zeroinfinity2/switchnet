@@ -32,15 +32,25 @@ struct MacOSWiFiProvider: WiFiProvider {
                           let ssid = profile.ssidData else { return nil }
                     return NetworkID(ssid: ssid, security: profile.security.rawValue)
                 })
-                let scan = authorized && before.state == .connected ? try? Self.readScan() : nil
+                var scan = authorized && before.state == .connected ? try? Self.readScan() : nil
+                // A Mac connected on one band can skip channels of another in a general scan.
+                // Probe for a missing candidate by name before reporting it absent.
+                if let general = scan, !general.nearby.contains(where: { $0.network == candidate }),
+                   let directed = try? Self.readScan(ssid: candidate.ssid) {
+                    scan = Scan(known: general.known, nearby: general.nearby + directed.nearby)
+                }
                 let after = Self.readLink()
-                continuation.resume(returning: AssociationPreflight(
+                var report = AssociationPreflight(
                     link: after, scan: scan, candidate: candidate, locationAuthorized: authorized,
                     connectionUnchanged: before.state == after.state && before.network == after.network
                         && before.bssid == after.bssid,
                     administratorRequired: configuration?.requireAdministratorForAssociation,
                     supportedTestNetworks: supported, policy: policy, vpnStatus: vpnStatus
-                ))
+                )
+                if report.issues.contains(.candidateNotNearby) {
+                    report.candidateScanNote = Self.scanNote(for: candidate, interface: interface)
+                }
+                continuation.resume(returning: report)
             }
         }
     }
@@ -67,11 +77,32 @@ struct MacOSWiFiProvider: WiFiProvider {
                     rate: rate > 0 ? rate : nil)
     }
 
-    private static func readScan() throws -> Scan {
+    /// Uses the results of the scan just made; never names networks or access points.
+    private static func scanNote(for candidate: NetworkID, interface: CWInterface?) -> String {
+        let all = interface?.cachedScanResults() ?? []
+        let matches = all.filter { $0.ssidData == candidate.ssid }
+        guard !matches.isEmpty else {
+            return "Neither a general scan nor a scan for this network's name found it. It may be out of range or not broadcasting; check the Wi-Fi menu and try again."
+        }
+        let security = CWSecurity(rawValue: candidate.security) ?? .unknown
+        let channels = Set(matches.compactMap { $0.wlanChannel?.channelNumber }).sorted().map(String.init).joined(separator: ", ")
+        let supported = securityNames.filter { item in matches.contains { $0.supportsSecurity(item.0) } }.map(\.1)
+        return "A scan saw this name on \(matches.count) access point(s), channel \(channels), "
+            + "advertising \(supported.isEmpty ? "no recognized security" : supported.joined(separator: ", ")). "
+            + (matches.contains { $0.supportsSecurity(security) } ? "" : "None matched the saved profile's security.")
+    }
+
+    private static let securityNames: [(CWSecurity, String)] = [
+        (.none, "open"), (.wpaPersonal, "WPA"), (.wpaPersonalMixed, "WPA/WPA2"), (.wpa2Personal, "WPA2"),
+        (.personal, "Personal"), (.wpa3Personal, "WPA3"), (.wpa3Transition, "WPA2/WPA3")
+    ]
+
+    /// - Parameter ssid: Probe for one network by name instead of scanning for all.
+    private static func readScan(ssid: Data? = nil) throws -> Scan {
         guard let interface = CWWiFiClient.shared().interface(), interface.powerOn() else {
             return Scan(known: [], nearby: [])
         }
-        let networks = try interface.scanForNetworks(withName: nil)
+        let networks = try ssid.map { try interface.scanForNetworks(withSSID: $0) } ?? interface.scanForNetworks(withName: nil)
         guard let configuration = interface.configuration() else { throw ScanError.profilesUnavailable }
         let profiles = configuration.networkProfiles.compactMap { $0 as? CWNetworkProfile }
         let securityByID = Dictionary(profiles.compactMap { profile -> (NetworkID, CWSecurity)? in
