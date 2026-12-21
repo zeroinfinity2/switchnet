@@ -2,6 +2,9 @@
 
 ## Unreleased · v0.3.0
 
+- Complete stability checks on strong links. SwitchNET scans every 10 seconds while it checks a candidate, and keeps scan results until the next regular scan. Previously a strong link scanned every 60 seconds while results expired after 20, so a check restarted forever and no recommendation appeared.
+- Log each evaluation scan's current link and candidate signal at the info level, without network names.
+- Recommend moving from a healthy 2.4 GHz link to the same router's faster 5 or 6 GHz network. A higher-band candidate may now read up to 25 dB below the current signal instead of 10 dB; previously the 5 GHz network's naturally lower signal excluded it.
 - Recommendations weigh what the current scan shows. A candidate's band, channel width, Wi-Fi generation and signal give an estimated link rate that can justify leaving a weak connection when it is well above the live rate. Prior link rates count in proportion to how closely the candidate's signal matches the signal they were recorded at. Previously SwitchNET recommended an extender's 2.4 GHz network from fast history recorded near the extender, while the router's own 5 GHz network was much stronger.
 - Merge performance history split between a network's negotiated security and its saved profile.
 - Wait for a scan in progress before a manual switch instead of refusing it.

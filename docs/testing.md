@@ -81,6 +81,10 @@ On December 20, 2026, a scratch probe compiled the production classifier and add
 
 The development Mac's live history held about 3.5 hours of measurements at one location: median −41 dBm, 5th percentile −46 dBm, and fewer than 0.3% of samples below the −67 dBm weak threshold. This is insufficient for threshold calibration. The same history showed one continuing recommendation logged 24 times as its signal margin varied by 1–2 dB, which led to the deduplication fix.
 
+## Scan-aware recommendations, live check
+
+On December 20, 2026 at 21:21, after the recommendation fix, the user walked from beside the main router to the front of the house while connected to the router's 5 GHz network. The link fell from about −44 dBm at 1200 Mbps to −83 dBm at 51 Mbps. SwitchNET started evaluating the extender's 5 GHz network within about 10 seconds and recommended it 13 seconds later, on prior link rates whose recorded signal matched the current scan. The user confirmed it was the right network and switched to it from the menu bar; the switch succeeded. Beside the router on its 2.4 GHz network (−32 dBm, 172 Mbps), SwitchNET did not recommend the router's 5 GHz network (−47 dBm, about 710 Mbps on record): a healthy link only considered candidates within 10 dB of its signal. Higher-band candidates now get 15 dB more. After that fix, the check still never finished: on a strong link SwitchNET scanned every 60 seconds but discarded scan results after 20, so each first sighting expired before the second. It now scans every 10 seconds while checking a candidate and keeps results until the next regular scan. With that build, at 22:18–22:20, SwitchNET recommended the router's 5 GHz network 13 seconds after it started checking, both from the extender's 5 GHz network and from the router's 2.4 GHz network, and the user switched to it from the menu bar. The reverse walk and a location without matching history remain unchecked.
+
 ## v0.2.0 release checklist
 
 Rebuild, quit any running SwitchNET and reopen `.build/SwitchNET.app` for live monitoring. Use a pinned Apple Development identity so permissions persist across builds.

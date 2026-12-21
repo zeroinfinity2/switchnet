@@ -508,6 +508,14 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
                                       freshScan: scan, policy: policy,
                                       profiles: history.snapshot.performanceProfiles ?? PerformanceProfiles(),
                                       vpnStatus: vpnStatus)
+        if let scan {
+            // Numbers are public; network names and access points stay private in the system log.
+            let current = "\(link.signal.band ?? "?") \(link.signal.rssi ?? 0) dBm \(Int(link.rate ?? 0)) Mbps"
+            let seen = scan.nearby.filter { $0.network != link.network }
+                .map { "\($0.signal.band ?? "?")/\($0.signal.rssi ?? 0)/\($0.signal.channelWidthMHz ?? 0)MHz/\($0.bssid.map { String($0.suffix(2)) } ?? "-")" }
+                .joined(separator: " ")
+            logger.info("Evaluation scan. Current: \(current, privacy: .public). Candidates: \(seen, privacy: .public). Decision: \(String(describing: updated).prefix(60), privacy: .private)")
+        }
         if decision != updated {
             let repeated = updated.continuesRecommendation(decision)
             decision = updated
@@ -560,6 +568,8 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
     }
 
     private func scanInterval(for link: Link) -> Double {
+        // A candidate needs a second sighting to confirm its stability.
+        if case .evaluating = decision { return policy.verificationInterval }
         guard let rssi = link.signal.rssi, Double(rssi) >= policy.weakThreshold else {
             return policy.verificationInterval
         }

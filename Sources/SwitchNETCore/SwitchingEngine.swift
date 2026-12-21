@@ -106,6 +106,7 @@ public struct SwitchingEngine: Sendable {
     private var observations: [String: Observation] = [:]
     private var currentRSSI: Double?
     private var currentPHYRate: Double?
+    private var currentBand: String?
     private var currentID: NetworkID?
     private var currentBSSID: String?
     private var lastConnectedNetwork: NetworkID?
@@ -132,6 +133,7 @@ public struct SwitchingEngine: Sendable {
         currentBSSID = nil
         currentRSSI = nil
         currentPHYRate = nil
+        currentBand = nil
     }
 
     public mutating func evaluate(
@@ -171,10 +173,12 @@ public struct SwitchingEngine: Sendable {
             lastConnectedNetwork = link.network
             currentRSSI = link.signal.rssi.map { smooth(currentRSSI, Double($0)) }
             currentPHYRate = link.rate.flatMap { $0.isFinite && $0 > 0 ? smooth(currentPHYRate, $0) : nil }
+            currentBand = link.signal.band
         }
 
-        // Allow a full fast-scan interval plus sampling and CoreWLAN completion slack.
-        let freshness = policy.verificationInterval + policy.sampleInterval + 5
+        // Scans come as rarely as twice the scan interval on a strong link; allow that plus
+        // sampling and CoreWLAN completion slack, so results survive until the next scan.
+        let freshness = policy.scanInterval * 2 + policy.sampleInterval + 5
         if let lastScan, !(0 ... freshness).contains(now.timeIntervalSince(lastScan)) { invalidateScan() }
 
         if connected {
@@ -205,7 +209,7 @@ public struct SwitchingEngine: Sendable {
                                                            comparison: PerformanceComparison, rank: Double)? in
             guard lastFailure[candidate.network].map({ now.timeIntervalSince($0) >= policy.failureCooldown }) ?? true,
                   let bssid = candidate.bssid, let rssi = candidate.signal.rssi,
-                  signalQualifies(Double(rssi), policy: policy),
+                  signalQualifies(Double(rssi), band: candidate.signal.band, policy: policy),
                   let comparison = PerformanceComparison.assess(candidate, current: link, currentRate: currentPHYRate,
                                                                currentRSSI: currentRSSI, profiles: profiles,
                                                                policy: policy, date: now)
@@ -226,7 +230,7 @@ public struct SwitchingEngine: Sendable {
             } else {
                 return nil
             }
-            guard signalQualifies(record.rssi, policy: policy) else { return nil }
+            guard signalQualifies(record.rssi, band: candidate.signal.band, policy: policy) else { return nil }
             qualified[key] = record
             let priority = policy.preference(for: candidate.network).priority
             return (candidate, record, comparison, comparison.score + priority.rankingAdjustment)
@@ -261,12 +265,26 @@ public struct SwitchingEngine: Sendable {
                           basis: comparison.basis)
     }
 
-    private func signalQualifies(_ rssi: Double, policy: SwitchingPolicy) -> Bool {
+    private func signalQualifies(_ rssi: Double, band: String?, policy: SwitchingPolicy) -> Bool {
         guard let currentRSSI else { return rssi >= policy.weakThreshold }
         if currentRSSI < policy.weakThreshold {
             return rssi >= policy.weakThreshold || rssi - currentRSSI >= policy.minimumImprovement
         }
-        return rssi >= policy.weakThreshold && rssi >= currentRSSI - policy.minimumImprovement
+        // Higher bands reach less far, so the same router's 5 or 6 GHz network reads well below its 2.4 GHz one.
+        let allowance = policy.minimumImprovement + (currentBand != nil && Self.bandRank(band) > Self.bandRank(currentBand) ? Self.higherBandAllowance : 0)
+        return rssi >= policy.weakThreshold && rssi >= currentRSSI - allowance
+    }
+
+    /// Extra signal a higher-band candidate may lack against a healthy current link, in dB.
+    static let higherBandAllowance = 15.0
+
+    private static func bandRank(_ band: String?) -> Int {
+        switch band {
+        case "2.4 GHz": 1
+        case "5 GHz": 2
+        case "6 GHz": 3
+        default: 0
+        }
     }
 
     private func observationKey(_ candidate: Candidate, _ bssid: String) -> String {

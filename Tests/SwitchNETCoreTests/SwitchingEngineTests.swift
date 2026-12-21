@@ -79,7 +79,20 @@ struct SwitchingEngineTests {
     @Test func staleObservationsReset() {
         var engine = SwitchingEngine()
         _ = engine.evaluate(snapshot(0), freshScan: scan(), policy: policy, profiles: profiles)
-        #expect(engine.evaluate(snapshot(30), freshScan: scan(), policy: policy, profiles: profiles) == .evaluating(alternative, 1))
+        // Older than the slowest scan cadence (twice the scan interval plus slack).
+        let stale = policy.scanInterval * 2 + policy.sampleInterval + 6
+        #expect(engine.evaluate(snapshot(stale), freshScan: scan(), policy: policy, profiles: profiles) == .evaluating(alternative, 1))
+    }
+
+    @Test func observationsSurviveTheStrongLinkScanInterval() {
+        var engine = SwitchingEngine()
+        _ = engine.evaluate(snapshot(0), freshScan: scan(), policy: policy, profiles: profiles)
+        // Samples between scans keep the first sighting.
+        #expect(engine.evaluate(snapshot(25), policy: policy, profiles: profiles) == .evaluating(alternative, 1))
+        guard case .recommend = engine.evaluate(snapshot(35), freshScan: scan(), policy: policy, profiles: profiles) else {
+            Issue.record("Expected the second sighting to complete the stability check")
+            return
+        }
     }
 
     @Test func lostConnectionBypassesSwitchCooldown() {
