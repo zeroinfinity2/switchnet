@@ -1,7 +1,8 @@
 # Changelog
 
-## Unreleased · v1.0.0 (in progress)
+## v1.0.0 · Unreleased
 
+- Set the app version to 1.0.0; builds previously reported 0.1.0.
 - Rebrand the interface as SwitchNET: Network Enhancement Tool. The menu bar and app icon use two opposing arrows; the menu bar still shows Wi-Fi off, a weak signal and sleep.
 - Add an About SwitchNET panel (standard macOS About window) with SwitchNET's purpose, credit to zeroinfinity2 and a dedication.
 - Open Settings from plain text at the bottom of the menu, "SwitchNET Settings…" (⌘,), as macOS's own menu bar extras do. About and Quit are in the ••• menu.

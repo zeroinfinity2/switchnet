@@ -1,28 +1,35 @@
 # SwitchNET
 
-SwitchNET is a native macOS menu bar utility that monitors Wi-Fi and explains when a saved alternative has a sustained signal advantage. The current build runs in **Monitor Only** mode. Its Wi-Fi interface reads current connection information and scans for saved alternatives.
+SwitchNET: Network Enhancement Tool is a native macOS menu bar app that watches your Wi-Fi, compares the saved networks around you and helps you stay on the best one. It can recommend, ask or switch, as you choose.
 
-## Build and run
+## Install
 
-The prototype targets Apple Silicon and macOS 14 or later. Use Swift 6 with a recent macOS SDK. Swift 6.3.3 and the macOS 26.5 SDK were used for the first build.
+SwitchNET needs macOS 14 or later on Apple Silicon, Swift 6 and a recent macOS SDK (Swift 6.3.3 and the macOS 26.5 SDK were used).
 
 ```sh
 ./scripts/test.sh
 ./scripts/build-app.sh
-open .build/SwitchNET.app --args --mock
+ditto .build/SwitchNET.app /Applications/SwitchNET.app
+open /Applications/SwitchNET.app
 ```
 
-Click the SwitchNET icon in the menu bar. The default simulation starts at −74 dBm with a stable −56 dBm alternative. The recommendation appears after fresh scans span at least 10 seconds. Settings and History open separate windows. Simulator settings have their own preferences domain.
+Run SwitchNET from Applications rather than the build folder, so **Launch at login** and macOS permissions point to a copy that stays put. Quit it before copying a new build over it. Choose **Allow Wi-Fi Identification** in the menu once: macOS ties network names to Location Services. To try it without touching Wi-Fi, run `open .build/SwitchNET.app --args --mock`.
 
-Open **Settings → Advanced → Switching simulator** to run a fictional transaction. Choose a successful switch, association failure, local connectivity failure, unavailable internet endpoint or failed restoration. Expand **Transaction steps** to inspect the result. Each run starts fresh with Demo Home and Demo Alternative. The simulator is available during live monitoring too and operates independently of your Wi-Fi connection, history and saved preferences.
+## Use
 
-During live monitoring, **Advanced → Controlled association readiness** checks a saved alternative and the current network without reading passwords or changing the connection. Results expire after 30 seconds. Passing these observations does not verify credential reuse or enable switching. See the [controlled test plan](docs/controlled-association-testing.md).
+Click the arrows in the menu bar. The menu shows the current connection, saved networks nearby and SwitchNET's latest decision. **SwitchNET Settings…** (⌘,) is at the bottom; About and Quit are in the ••• menu.
 
-**Advanced → Saved credential access experiment** provides a separate, optional lookup for one saved personal network. Select the network and User or System keychain, choose **Check Saved Credential Access…**, then confirm. macOS may request authorization. The password is briefly read on a worker queue and discarded without display, persistence or logging. Only the outcome appears in the window. No network association or fallback lookup is performed. This experiment is unavailable in simulation.
+Choose a **Switching mode** in Settings › General:
 
-**Advanced → Per-network credential storage** lets you opt in by importing one saved Wi-Fi password into a separate encrypted SwitchNET Keychain entry. Confirm the import and any macOS authorization, then use **Verify Stored Access** to test the copy without another System Wi-Fi credential lookup. Copies survive app restarts and can be removed individually, including after forgetting a network. See [storage and testing details](docs/credential-storage.md). Switching remains disabled.
+- **Monitor Only** (default) recommends networks and never switches.
+- **Stay Connected** switches on its own only when the connection turns weak, or to leave a personal hotspot for saved Wi-Fi.
+- **Automatic** also switches when another saved network is clearly faster.
 
-Quit SwitchNET before relaunching in a different mode or rebuilding the bundle. Launch with `open .build/SwitchNET.app` for live monitoring. Use **Allow Wi-Fi Identification** in the popover to request Location Services. Before authorization, the app can display available link metrics and Wi-Fi route state.
+Turn on **Manual switching** for a Switch button next to recommended and nearby networks. Every switch, manual or automatic, needs a SwitchNET copy of both networks' passwords, because macOS does not share its saved Wi-Fi passwords with apps. Add copies in **Settings › Advanced › Per-network credential storage**, either by importing from the Keychain or with **Enter Password…** after copying the password from System Settings with Touch ID. See [credential storage](docs/credential-storage.md).
+
+Automatic switching is limited to 3 attempts in 30 minutes, waits 5 minutes after you change networks yourself and can be paused from the menu. A failed switch rejoins the previous network. SwitchNET recognizes personal hotspots and asks before joining one, in every mode. If your phone has stopped broadcasting, **Open Wi-Fi Settings** in the menu lets macOS wake it.
+
+**Developer mode** in Settings › Advanced shows threshold tuning, system logging and the test tools: the switching simulator, association readiness, the one-shot association experiment and the saved credential access experiment. See the [controlled test plan](docs/controlled-association-testing.md).
 
 ### Keep Wi-Fi identification across builds
 
@@ -40,7 +47,7 @@ Grant Location Services from the signed app once. To override the checkout's ide
 
 ## History and diagnostics
 
-Live monitoring keeps the most recent 2,160 signal measurements and 300 events on this Mac. Open **History** in the popover to view the chart and events across launches. **Settings → Advanced** contains the history reset and system logging controls. Simulation keeps its history in memory.
+Live monitoring keeps the most recent 2,160 signal measurements and 300 events on this Mac. Open **History** in the popover to view the chart and events across launches. **Settings → Advanced** contains the history reset; system logging appears there with Developer mode on. Simulation keeps its history in memory.
 
 Use **Export Diagnostics** in History or Advanced to save signal measurements and event categories as JSON. The export omits network names, access point identifiers and local event descriptions. Local history can show the names of networks you connected to.
 
