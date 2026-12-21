@@ -8,6 +8,7 @@ struct QuickLookPopover: View {
     let settings: () -> Void
     let history: () -> Void
     let about: () -> Void
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiateWithoutColor
 
     private var networkName: String {
         switch model.link.state {
@@ -66,6 +67,7 @@ struct QuickLookPopover: View {
             }
             HStack(spacing: 6) {
                 Text(modeBadge)
+                    .accessibilityLabel("Switching mode: \(modeBadge)")
                     .font(.caption.weight(.medium))
                     .padding(.horizontal, 7)
                     .padding(.vertical, 3)
@@ -85,10 +87,13 @@ struct QuickLookPopover: View {
                     .accessibilityLabel(linkDetails.joined(separator: ", ").replacingOccurrences(of: "Ch ", with: "Channel "))
             }
             if model.localNetwork.isDegraded {
-                Label(model.localNetwork.label, systemImage: "exclamationmark.triangle.fill")
-                    .font(.subheadline)
-                    .foregroundStyle(.orange)
-                    .help(model.localNetwork.explanation ?? "")
+                Label {
+                    Text(model.localNetwork.label)
+                } icon: {
+                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                }
+                .font(.subheadline)
+                .help(model.localNetwork.explanation ?? "")
             }
         }
     }
@@ -105,6 +110,9 @@ struct QuickLookPopover: View {
                 }
             }
             .padding(.bottom, 3)
+            if weak, differentiateWithoutColor {
+                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+            }
             Text("\(rssi) dBm")
                 .font(.callout.weight(.semibold).monospacedDigit())
                 .padding(.horizontal, 7)
@@ -159,7 +167,8 @@ struct QuickLookPopover: View {
                     Image(systemName: item.isHotspot ? "personalhotspot" : "wifi")
                         .foregroundStyle(.secondary)
                         .help(item.isHotspot ? "Personal hotspot" : "")
-                        .accessibilityLabel(item.isHotspot ? "Personal hotspot" : "")
+                        .accessibilityLabel("Personal hotspot")
+                        .accessibilityHidden(!item.isHotspot)
                     Text(item.network.name)
                         .lineLimit(1)
                         .help(item.network.name)
@@ -243,10 +252,15 @@ struct QuickLookPopover: View {
                 Text("Switching… Monitoring is paused.").font(.callout)
             }
         } else if let result = model.manualSwitchResult {
-            Label(result.message, systemImage: result.succeeded ? "checkmark.circle" : "exclamationmark.triangle")
-                .font(.callout)
-                .foregroundStyle(result.succeeded ? Color.secondary : Color.orange)
-                .fixedSize(horizontal: false, vertical: true)
+            Label {
+                Text(result.message).foregroundStyle(result.succeeded ? .secondary : .primary)
+            } icon: {
+                // Orange text is too faint on light backgrounds; tint only the symbol.
+                Image(systemName: result.succeeded ? "checkmark.circle" : "exclamationmark.triangle.fill")
+                    .foregroundStyle(result.succeeded ? Color.secondary : Color.orange)
+            }
+            .font(.callout)
+            .fixedSize(horizontal: false, vertical: true)
             if result.hotspot, !result.succeeded { wifiSettingsButton }
         } else if let hotspot = model.hotspotOffer {
             VStack(alignment: .leading, spacing: 6) {

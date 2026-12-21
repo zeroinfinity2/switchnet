@@ -144,7 +144,14 @@ final class MenuBarController: NSObject, NSApplicationDelegate, UNUserNotificati
 
     private func updateStatus() {
         guard let button = status.button else { return }
-        button.image = NSImage(systemSymbolName: model.stateIcon, accessibilityDescription: "SwitchNET")
+        // VoiceOver reads the state, which the icon shape alone conveys visually.
+        let state = switch model.stateIcon {
+        case "pause.circle": "monitoring paused"
+        case "wifi.slash": "Wi-Fi off or unavailable"
+        case "wifi.exclamationmark": "weak Wi-Fi signal"
+        default: model.link.state == .connected ? "connected" : "not connected"
+        }
+        button.image = NSImage(systemSymbolName: model.stateIcon, accessibilityDescription: "SwitchNET, \(state)")
         button.imagePosition = .imageLeading
         button.title = switch model.menuText {
         case .icon: ""
