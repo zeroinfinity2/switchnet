@@ -68,11 +68,17 @@ struct SettingsView: View {
 
     @ViewBuilder private var general: some View {
         Section("General") {
-            LabeledContent("Default mode", value: "Monitor Only")
+            Picker("Switching mode", selection: $model.switchingMode) {
+                ForEach(SwitchingMode.allCases) { Text($0.rawValue).tag($0) }
+            }
+            .disabled(model.mock)
+            Text(model.switchingMode.summary + (model.switchingMode == .monitorOnly ? "" : " At most \(AutomaticSwitching.maximumAttempts) automatic switches in 30 minutes; a failed switch rejoins the current network. You can pause from the menu bar."))
+                .font(.callout)
+                .foregroundStyle(.secondary)
             Toggle("Manual switching", isOn: $model.manualSwitchingEnabled)
                 .toggleStyle(.switch)
                 .disabled(model.mock)
-            Text("Shows a Switch button in the menu bar when SwitchNET recommends a network. Both networks need a stored copy under Advanced › Per-network credential storage, because macOS does not share its saved passwords with apps. SwitchNET never switches on its own.")
+            Text("Shows a Switch button in the menu bar when SwitchNET recommends a network. Switching, manual or automatic, needs a stored copy of both networks under Advanced › Per-network credential storage, because macOS does not share its saved passwords with apps.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
             Picker("Menu bar", selection: $model.menuText) {

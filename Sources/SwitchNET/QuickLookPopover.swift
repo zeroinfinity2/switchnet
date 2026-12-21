@@ -61,11 +61,13 @@ struct QuickLookPopover: View {
                 }
             }
             HStack(spacing: 6) {
-                Text(model.manualSwitchingEnabled && !model.mock ? "Manual switching" : "Monitor Only")
+                Text(modeBadge)
                     .font(.caption.weight(.medium))
                     .padding(.horizontal, 7)
                     .padding(.vertical, 3)
                     .background(.tint.opacity(0.15), in: Capsule())
+                Spacer(minLength: 0)
+                pauseControl
                 if model.mock {
                     Text("Simulation")
                         .font(.caption)
@@ -194,6 +196,31 @@ struct QuickLookPopover: View {
         if case .recommend(let network, _, _) = model.decision { network } else { nil }
     }
 
+    private var modeBadge: String {
+        guard !model.mock else { return "Monitor Only" }
+        if model.switchingMode != .monitorOnly { return model.isPaused ? "\(model.switchingMode.rawValue) · Paused" : model.switchingMode.rawValue }
+        return model.manualSwitchingEnabled ? "Manual switching" : "Monitor Only"
+    }
+
+    @ViewBuilder private var pauseControl: some View {
+        if model.switchingMode != .monitorOnly, !model.mock {
+            if model.isPaused {
+                Button("Resume") { model.resumeAutomaticSwitching() }
+                    .controlSize(.small)
+            } else {
+                Menu("Pause") {
+                    Button("For 15 minutes") { model.pauseAutomaticSwitching(for: 15 * 60) }
+                    Button("For 1 hour") { model.pauseAutomaticSwitching(for: 60 * 60) }
+                    Button("For 4 hours") { model.pauseAutomaticSwitching(for: 4 * 60 * 60) }
+                    Button("Until I resume") { model.pauseAutomaticSwitching(for: nil) }
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                .controlSize(.small)
+            }
+        }
+    }
+
     @ViewBuilder private var switchControl: some View {
         if model.associationRunning || model.switchPending {
             HStack(spacing: 6) {
@@ -205,13 +232,21 @@ struct QuickLookPopover: View {
                 .font(.callout)
                 .foregroundStyle(result.succeeded ? Color.secondary : Color.orange)
                 .fixedSize(horizontal: false, vertical: true)
-        } else if let network = recommendedNetwork, model.manualSwitchingEnabled, !model.mock {
-            if let reason = model.manualSwitchIneligibility(to: network) {
-                Text(reason.rawValue).font(.caption).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            } else {
-                Button("Switch to \(network.name)") { model.switchNetwork(to: network) }
-                    .help("Joins this network once using its SwitchNET stored copy. If it fails, SwitchNET rejoins the current network.")
+        } else if let network = recommendedNetwork, !model.mock, model.manualSwitchingEnabled || model.automaticHold != nil {
+            VStack(alignment: .leading, spacing: 4) {
+                if let hold = model.automaticHold, !(model.manualSwitchingEnabled && hold.isIneligible) {
+                    Text(hold.explanation).font(.caption).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if model.manualSwitchingEnabled {
+                    if let reason = model.manualSwitchIneligibility(to: network) {
+                        Text(reason.rawValue).font(.caption).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    } else {
+                        Button("Switch to \(network.name)") { model.switchNetwork(to: network) }
+                            .help("Joins this network once using its SwitchNET stored copy. If it fails, SwitchNET rejoins the current network.")
+                    }
+                }
             }
         }
     }

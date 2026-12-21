@@ -125,6 +125,17 @@ final class RecommendationNotifications {
         }
     }
 
+    /// Tells the user SwitchNET changed their network, outside the recommendation gate.
+    func announceAutomaticSwitch(_ message: String, succeeded: Bool) {
+        guard let center, enabled, permission == .available else { return }
+        let content = UNMutableNotificationContent()
+        content.title = succeeded ? "Wi-Fi switched" : "Automatic switch did not complete"
+        content.body = message
+        Task {
+            try? await center.add(UNNotificationRequest(identifier: "switchnet.automatic", content: content, trigger: nil))
+        }
+    }
+
     func cancelDelivery() {
         delivery?.cancel()
         delivery = nil

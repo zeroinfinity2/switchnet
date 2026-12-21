@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased · v1.0.0 (in progress)
+
+- Add switching modes in Settings › General: Monitor Only (default), Stay Connected and Automatic. Stay Connected switches on its own only when the current connection is weak (below −67 dBm); Automatic also acts on upgrade recommendations. Both use the manual switching join path, need stored copies of both networks, and stop for a VPN, sleep or a switch in progress.
+- Limit automatic switching to 3 attempts in 30 minutes, on top of the existing switch and failure cooldowns. A failed switch rejoins the previous network.
+- Pause automatic switching from the menu bar for 15 minutes, 1 hour, 4 hours or until resumed. The pause survives relaunch.
+- Record mode changes, pauses and automatic switches in Connection History, and send a notification after an automatic switch when notifications are on.
+
 ## Unreleased · v0.3.0
 
 - Complete stability checks on strong links. SwitchNET scans every 10 seconds while it checks a candidate, and keeps scan results until the next regular scan. Previously a strong link scanned every 60 seconds while results expired after 20, so a check restarted forever and no recommendation appeared.

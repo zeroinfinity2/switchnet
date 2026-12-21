@@ -22,7 +22,7 @@ public struct ConnectionHistory: Codable, Equatable, Sendable {
         public enum Kind: String, Codable, Sendable {
             case connected, disconnected, sleep, wake, routeAvailable, routeUnavailable
             case scanFailed, scanRecovered, waiting, stayed, evaluating, recommended, connectivityCheck, vpnChanged
-            case localNetworkChanged, associationExperiment, manualSwitch
+            case localNetworkChanged, associationExperiment, manualSwitch, automaticSwitch, switchingModeChanged
         }
 
         public var id = UUID()

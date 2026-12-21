@@ -116,6 +116,8 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
         automaticChecks = defaults.data(forKey: "automaticChecks")
             .flatMap { try? JSONDecoder().decode(AutomaticChecks.self, from: $0) } ?? AutomaticChecks()
         manualSwitchingEnabled = defaults.bool(forKey: "manualSwitching")
+        switchingMode = defaults.string(forKey: "switchingMode").flatMap(SwitchingMode.init(rawValue:)) ?? .monitorOnly
+        pausedUntil = defaults.object(forKey: "pausedUntil") as? Date
         super.init()
         location?.delegate = self
         authorization = location?.authorizationStatus ?? .authorizedAlways
@@ -191,6 +193,7 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
         guard loop == nil else { return }
         // Metadata only: which networks have SwitchNET stored copies, for manual switching.
         if !mock { credentialStorage.run(.list, known: [], excluded: []) }
+        scheduleResume()
         loop = Task { [weak self, history] in
             await history.restore()
             guard !Task.isCancelled else { return }
@@ -321,6 +324,80 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
     /// A user-initiated switch to a recommended network, using stored copies for the join and any restoration.
     func switchNetwork(to candidate: NetworkID) {
         guard manualSwitchIneligibility(to: candidate) == nil else { return }
+        performSwitch(to: candidate, automatic: false)
+    }
+
+    // MARK: Automatic switching
+
+    var switchingMode: SwitchingMode {
+        didSet {
+            guard switchingMode != oldValue else { return }
+            defaults.set(switchingMode.rawValue, forKey: "switchingMode")
+            record(.switchingModeChanged, "Switching mode set to \(switchingMode.rawValue).")
+            considerAutomaticSwitch()
+        }
+    }
+    /// `.distantFuture` pauses until resumed. Persisted so a pause survives relaunch.
+    private(set) var pausedUntil: Date? {
+        didSet { defaults.set(pausedUntil, forKey: "pausedUntil") }
+    }
+    /// Why the last recommendation was not acted on automatically, for the menu bar.
+    private(set) var automaticHold: AutomaticSwitching.Hold?
+    @ObservationIgnored private var automaticAttempts: [Date] = []
+    @ObservationIgnored private var resumeTask: Task<Void, Never>?
+
+    var isPaused: Bool { pausedUntil.map { $0 > .now } ?? false }
+
+    /// Pauses automatic switching for `duration` seconds, or until resumed when nil.
+    func pauseAutomaticSwitching(for duration: Double?) {
+        pausedUntil = duration.map { Date.now.addingTimeInterval($0) } ?? .distantFuture
+        record(.switchingModeChanged, duration.map { "Automatic switching paused for \(Int($0 / 60)) minutes." }
+            ?? "Automatic switching paused until resumed.")
+        scheduleResume()
+        considerAutomaticSwitch()
+    }
+
+    func resumeAutomaticSwitching() {
+        guard pausedUntil != nil else { return }
+        pausedUntil = nil
+        resumeTask?.cancel()
+        record(.switchingModeChanged, "Automatic switching resumed.")
+        considerAutomaticSwitch()
+    }
+
+    private func scheduleResume() {
+        resumeTask?.cancel()
+        guard let pausedUntil, pausedUntil != .distantFuture else { return }
+        resumeTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(max(0, pausedUntil.timeIntervalSinceNow)))
+            guard !Task.isCancelled, let self, self.pausedUntil == pausedUntil else { return }
+            self.pausedUntil = nil
+            record(.switchingModeChanged, "Automatic switching resumed after the pause.")
+            considerAutomaticSwitch()
+        }
+    }
+
+    /// Acts on the current recommendation when the mode allows it and every safeguard passes.
+    private func considerAutomaticSwitch() {
+        let result = AutomaticSwitching.check(
+            mode: switchingMode, decision: decision, currentRSSI: link.signal.rssi, policy: policy,
+            pausedUntil: pausedUntil, attempts: automaticAttempts, now: .now,
+            eligibility: { [unowned self] candidate in
+                ManualSwitching.check(enabled: !mock, previous: link.network, candidate: candidate,
+                                      stored: credentialStorage.storedNetworks, policy: policy, vpnStatus: vpnStatus,
+                                      busy: associationRunning || switchPending || sleeping)
+            })
+        switch result {
+        case .failure(let hold):
+            automaticHold = hold == .noRecommendation || hold == .monitorOnly ? nil : hold
+        case .success(let candidate):
+            automaticHold = nil
+            automaticAttempts.append(.now)
+            performSwitch(to: candidate, automatic: true)
+        }
+    }
+
+    private func performSwitch(to candidate: NetworkID, automatic: Bool) {
         manualSwitchResult = nil
         switchPending = true
         Task {
@@ -336,14 +413,15 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
                 if case .accepted = result.outcome {
                     succeeded = true
                     engine.lastSuccessfulSwitch = .now
-                    message = "Switched to \(candidate.name)."
+                    message = automatic ? "Switched automatically to \(candidate.name)." : "Switched to \(candidate.name)."
                 } else {
                     if case .failed = result.outcome { engine.lastFailure[candidate] = .now }
                     message = "Switch to \(candidate.name) did not complete: \(AssociationExperimentText.outcome(result.outcome))."
                 }
             }
             manualSwitchResult = (candidate, message, succeeded)
-            record(.manualSwitch, message)
+            record(automatic ? .automaticSwitch : .manualSwitch, message)
+            if automatic { recommendationNotifications.announceAutomaticSwitch(message, succeeded: succeeded) }
             try? await Task.sleep(for: .seconds(60))
             if manualSwitchResult?.message == message { manualSwitchResult = nil }
         }
@@ -520,6 +598,7 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
             let repeated = updated.continuesRecommendation(decision)
             decision = updated
             guard !repeated else {
+                considerAutomaticSwitch()
                 runAutomaticChecksIfDue()
                 return
             }
@@ -542,6 +621,7 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
                                                    improvement: improvement, observations: observations,
                                                    recommendationBasis: basis))
         }
+        considerAutomaticSwitch()
         runAutomaticChecksIfDue()
     }
 
