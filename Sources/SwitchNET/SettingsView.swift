@@ -30,6 +30,7 @@ struct SettingsView: View {
     let exportDiagnostics: () -> Void
 
     @State private var selection: Pane? = .general
+    @AppStorage("developerMode") private var developerMode = false
     @State private var loginStatus: SMAppService.Status = .notRegistered
     @State private var loginError: String?
     @State private var confirmingReset = false
@@ -136,19 +137,23 @@ struct SettingsView: View {
         }
     }
 
-    private var switching: some View {
-        Section("Recommendation thresholds") {
+    @ViewBuilder private var switching: some View {
+        Section("Recommendations") {
             Picker("Optimization profile", selection: $model.policy.optimizationProfile) {
                 ForEach(OptimizationProfile.allCases) { Text($0.rawValue).tag($0) }
             }
             Text(profileEvidence)
                 .font(.callout)
                 .foregroundStyle(.secondary)
-            adjustment("Sample interval", $model.policy.sampleInterval, 2 ... 30, "s")
-            adjustment("Base scan interval", $model.policy.scanInterval, 10 ... 120, "s")
-            adjustment("Weak signal threshold", $model.policy.weakThreshold, -90 ... -45, "dBm")
-            adjustment("Weak-link signal margin", $model.policy.minimumImprovement, 3 ... 30, "dB")
-            adjustment("Candidate stability", $model.policy.stability, 5 ... 120, "s")
+        }
+        if developerMode {
+            Section("Thresholds") {
+                adjustment("Sample interval", $model.policy.sampleInterval, 2 ... 30, "s")
+                adjustment("Base scan interval", $model.policy.scanInterval, 10 ... 120, "s")
+                adjustment("Weak signal threshold", $model.policy.weakThreshold, -90 ... -45, "dBm")
+                adjustment("Weak-link signal margin", $model.policy.minimumImprovement, 3 ... 30, "dB")
+                adjustment("Candidate stability", $model.policy.stability, 5 ... 120, "s")
+            }
         }
     }
 
@@ -321,14 +326,12 @@ struct SettingsView: View {
     }
 
     @ViewBuilder private var advanced: some View {
-        AssociationPreflightView(model: model)
-        AssociationExperimentView(model: model)
         NetworkCredentialStorageView(model: model)
-        CredentialAccessView(model: model)
-        SwitchingSimulationView()
         Section("Diagnostics") {
-            Picker("System logging", selection: $model.logging) {
-                ForEach(NetworkMonitor.Logging.allCases) { Text($0.rawValue).tag($0) }
+            if developerMode {
+                Picker("System logging", selection: $model.logging) {
+                    ForEach(NetworkMonitor.Logging.allCases) { Text($0.rawValue).tag($0) }
+                }
             }
             Button("Export Diagnostics…", action: exportDiagnostics)
                 .disabled(!model.history.isReady)
@@ -361,6 +364,19 @@ struct SettingsView: View {
                 } message: {
                     Text("This resets scan intervals, optimization settings, saved-network preferences, automatic checks and menu bar display.")
                 }
+        }
+        Section("Developer") {
+            Toggle("Developer mode", isOn: $developerMode)
+                .toggleStyle(.switch)
+            Text("Shows threshold tuning, system logging and the association, credential and simulation test tools.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+        }
+        if developerMode {
+            AssociationPreflightView(model: model)
+            AssociationExperimentView(model: model)
+            CredentialAccessView(model: model)
+            SwitchingSimulationView()
         }
     }
 

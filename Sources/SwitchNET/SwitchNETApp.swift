@@ -48,7 +48,8 @@ final class MenuBarController: NSObject, NSApplicationDelegate, UNUserNotificati
         popover.delegate = self
         let content = NSHostingController(rootView: QuickLookPopover(
             model: model, settings: { [weak self] in self?.showSettings() },
-            history: { [weak self] in self?.showHistory() }
+            history: { [weak self] in self?.showHistory() },
+            about: { [weak self] in self?.showAbout() }
         ))
         // Report size changes to the popover, which resizes around its anchor. Without this the hosting view
         // resizes the window from its bottom edge, so a shrinking list left the popover hanging below the menu bar.
@@ -151,6 +152,26 @@ final class MenuBarController: NSObject, NSApplicationDelegate, UNUserNotificati
         case .ssid: model.link.network.map { " \(String($0.name.prefix(24)))" } ?? ""
         }
         button.toolTip = model.decision.explanation
+    }
+
+    /// The standard About panel, with SwitchNET's purpose, credit and dedication.
+    private func showAbout() {
+        closePopover()
+        NSApp.activate(ignoringOtherApps: true)
+        let body = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize)
+        let centered = NSMutableParagraphStyle()
+        centered.alignment = .center
+        centered.paragraphSpacing = 6
+        let credits = NSMutableAttributedString()
+        func add(_ text: String, _ font: NSFont = body, _ color: NSColor = .labelColor) {
+            credits.append(NSAttributedString(string: text + "\n", attributes: [
+                .font: font, .foregroundColor: color, .paragraphStyle: centered]))
+        }
+        add("Network Enhancement Tool", .boldSystemFont(ofSize: NSFont.smallSystemFontSize))
+        add("SwitchNET watches your Wi-Fi, compares the saved networks around you and helps you stay on the best one: recommending, asking or switching, as you choose.", body, .secondaryLabelColor)
+        add("Created by zeroinfinity2")
+        add("Dedicated to Meghan, my moon and stars.", NSFontManager.shared.convert(body, toHaveTrait: .italicFontMask))
+        NSApp.orderFrontStandardAboutPanel(options: [.credits: credits])
     }
 
     private func showSettings() {

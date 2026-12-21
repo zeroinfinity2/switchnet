@@ -2,6 +2,10 @@
 
 ## Unreleased · v1.0.0 (in progress)
 
+- Rebrand the interface as SwitchNET: Network Enhancement Tool. The menu bar and app icon use two opposing arrows; the menu bar still shows Wi-Fi off, a weak signal and sleep.
+- Add an About SwitchNET panel (standard macOS About window) with SwitchNET's purpose, credit to zeroinfinity2 and a dedication.
+- Open Settings from plain text at the bottom of the menu, "SwitchNET Settings…" (⌘,), as macOS's own menu bar extras do. About and Quit are in the ••• menu.
+- Simplify Settings with a Developer mode toggle under Advanced. Threshold tuning, system logging and the association, credential and simulation test tools appear only with it on.
 - Recognize personal hotspots. The current connection counts as a hotspot when macOS marks its path expensive; nearby networks count when their beacon carries the vendor element iPhone and Android hotspots advertise (Apple OUI 00:17:F2, type 6). The menu bar labels both.
 - Ask before joining a hotspot, in every switching mode. SwitchNET recommends one only when the connection is weak or Wi-Fi is disconnected and no regular saved network is usable; the menu bar and a notification offer Switch or Not now, and Not now holds that hotspot for 30 minutes. The question is sent whenever macOS allows SwitchNET notifications.
 - Join from a disconnected Wi-Fi interface after the user approves, as with a hotspot offer. Nothing is restored if such a join fails, and automatic switching still leaves reconnecting regular networks to macOS.

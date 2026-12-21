@@ -194,9 +194,9 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
         if sleeping { return "pause.circle" }
         if scanError != nil || link.state == .disabled { return "wifi.slash" }
         if let rssi = link.signal.rssi, link.state == .connected {
-            return Double(rssi) < policy.weakThreshold ? "wifi.exclamationmark" : "wifi"
+            return Double(rssi) < policy.weakThreshold ? "wifi.exclamationmark" : "arrow.left.arrow.right"
         }
-        return "antenna.radiowaves.left.and.right"
+        return "arrow.left.arrow.right"
     }
 
     func start() {

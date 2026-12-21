@@ -7,6 +7,7 @@ struct QuickLookPopover: View {
     let model: NetworkMonitor
     let settings: () -> Void
     let history: () -> Void
+    let about: () -> Void
 
     private var networkName: String {
         switch model.link.state {
@@ -48,6 +49,9 @@ struct QuickLookPopover: View {
 
     private var connectionHeader: some View {
         VStack(alignment: .leading, spacing: 5) {
+            Text("SwitchNET: Network Enhancement Tool")
+                .font(.caption)
+                .foregroundStyle(.secondary)
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Text(networkName)
                     .font(.title2.weight(.semibold))
@@ -298,29 +302,35 @@ struct QuickLookPopover: View {
     }
 
     private var actions: some View {
-        HStack(spacing: 7) {
-            Button(action: model.scanNow) {
-                Label(model.scanning ? "Scanning…" : "Scan Now", systemImage: "arrow.clockwise")
+        VStack(alignment: .leading, spacing: 9) {
+            HStack(spacing: 7) {
+                Button(action: model.scanNow) {
+                    Label(model.scanning ? "Scanning…" : "Scan Now", systemImage: "arrow.clockwise")
+                }
+                .disabled(!scanAvailable)
+                Divider().frame(height: 15)
+                Button(action: history) {
+                    Label("History", systemImage: "clock")
+                }
             }
-            .disabled(!scanAvailable)
-            Divider().frame(height: 15)
-            Button(action: settings) {
-                Label("Settings", systemImage: "gearshape")
+            Divider()
+            // Plain text at the bottom, as in macOS's own menu bar extras ("Wi-Fi Settings…").
+            HStack {
+                Button("SwitchNET Settings…", action: settings)
+                    .keyboardShortcut(",")
+                Spacer(minLength: 0)
+                Menu {
+                    Button("About SwitchNET", action: about)
+                    Divider()
+                    Button("Quit SwitchNET") { NSApp.terminate(nil) }
+                        .keyboardShortcut("q")
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                        .accessibilityLabel("More actions")
+                }
+                .menuIndicator(.hidden)
+                .fixedSize()
             }
-            Divider().frame(height: 15)
-            Button(action: history) {
-                Label("History", systemImage: "clock")
-            }
-            Spacer(minLength: 0)
-            Menu {
-                Button("Quit SwitchNET") { NSApp.terminate(nil) }
-                    .keyboardShortcut("q")
-            } label: {
-                Image(systemName: "ellipsis.circle")
-                    .accessibilityLabel("More actions")
-            }
-            .menuIndicator(.hidden)
-            .fixedSize()
         }
         .font(.callout)
         .buttonStyle(.borderless)

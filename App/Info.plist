@@ -5,6 +5,7 @@
     <key>CFBundleDisplayName</key><string>SwitchNET</string>
     <key>CFBundleName</key><string>SwitchNET</string>
     <key>CFBundleExecutable</key><string>SwitchNET</string>
+    <key>CFBundleIconFile</key><string>AppIcon</string>
     <key>CFBundleIdentifier</key><string>local.switchnet.monitor</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleVersion</key><string>1</string>
