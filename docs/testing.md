@@ -97,3 +97,14 @@ Rebuild, quit any running SwitchNET and reopen `.build/SwitchNET.app` for live m
 | Threshold calibration | Use the app for several days, including places where the signal falls below −67 dBm, then export diagnostics. | The exported RSSI distribution and recommendation events support or adjust the −67 dBm weak threshold and 10 dB margin. Recommendations should not appear while the link is healthy. |
 
 Record the macOS version, signing identity and outcome for each row. Verification on macOS 14 and 15 requires additional hosts.
+
+### Results on the development Mac, December 20, 2026
+
+macOS 26.7.1 (25G241), arm64, ad hoc signing. The user reported that the checklist rows passed. The app's own history, read as counts and outcomes only, adds:
+
+- **Settling:** each automatic check ran 27–37 seconds after the preceding wake or network change, never sooner.
+- **Automatic checks:** automatic gateway events are marked as automatic. After Local Network access was granted, the gateway refused port 443 in 7–15 ms on every check. No automatic endpoint event is in the history.
+- **Gateway timeouts:** the first two automatic checks after the rebuild timed out after 5,071 and 5,227 ms. The ad hoc–signed build never appeared under Privacy & Security › Local Network and later reached the gateway in 100 ms without a prompt, so these timeouts were most likely the gateway not answering soon after a wake or reconnect, not a permission block. Commit 6424046 separately makes real blocks report as blocked instead of timing out.
+- **Local Network denial:** not reproducible on this Mac. Neither the ad hoc–signed build nor a build signed with the pinned Apple Development identity appeared under Privacy & Security › Local Network, and macOS showed no prompt. Both reached the gateway (20–100 ms) on their first checks. Without a list entry, access can't be turned off, so a blocked result could not be produced. Why macOS doesn't gate these connections is unconfirmed. The blocked-result handling from commit 6424046 is covered by unit tests only; exercise it on another Mac or with a check that targets a different local host.
+- Notification click-through, launch at login, the local IP row and the self-assigned display leave no history trace beyond what is listed and rely on the user's report.
+- Threshold calibration is still open: the history holds about six hours of measurements at strong signal.
