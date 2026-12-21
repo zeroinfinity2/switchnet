@@ -27,7 +27,7 @@ Offer configurable optimization profiles for **Bandwidth**, **Latency**, **Relia
 
 Keep recommendations within the user-assigned use of the current connection. Apply priority after a candidate qualifies on evidence, with enough weight to favor a preference when performance is comparable.
 
-Protect healthy, high-performing connections with confidence weighting, hysteresis and a switching penalty. Switching must require a sustained advantage under the selected profile after accounting for uncertainty and the expected cost of leaving the current connection. Stronger RSSI alone must never justify leaving a healthy connection. Build candidate history from ordinary use and passive scans. Never repeatedly disconnect a healthy connection to benchmark alternatives.
+Protect healthy, high-performing connections with confidence weighting, hysteresis and a switching penalty. Switching must require a sustained advantage under the selected profile after accounting for uncertainty and the expected cost of leaving the current connection. Stronger RSSI alone must never justify leaving a healthy connection. An estimate from the current scan (band, channel width, Wi-Fi generation and signal) may justify leaving only a weak connection, and only when it is well above the connection's live link rate. Historical link rates count in proportion to how closely the candidate's current signal matches the signal they were recorded at, so history from another location does not outweigh what the scan shows now. Build candidate history from ordinary use and passive scans. Never repeatedly disconnect a healthy connection to benchmark alternatives.
 
 ## Acceptance scenarios
 
@@ -35,4 +35,5 @@ Protect healthy, high-performing connections with confidence weighting, hysteres
 - Two BSSIDs sharing one SSID can receive different evaluations based on their individual histories.
 - Missing or stale candidate evidence lowers confidence and remains distinguishable from live measurements.
 - Changing the optimization profile can change the preferred candidate when one has higher bandwidth and another has lower latency or greater reliability.
+- After the Mac moves away from an access point it is still connected to, a nearby network with strong current signal and capability is preferred over a network whose fast history was recorded elsewhere.
 - Monitor Only can explain the result using existing evidence without joining a candidate. Automatic mode requires the same evaluation plus the applicable safety checks.

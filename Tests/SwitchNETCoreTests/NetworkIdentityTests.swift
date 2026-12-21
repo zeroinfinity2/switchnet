@@ -36,3 +36,35 @@ import Testing
         #expect(!VPNStatus.isVPNTunnel(name: "en0", addresses: [.ipv4(192, 168, 1, 2)]))
     }
 }
+
+@Suite struct ProfileAdoptionTests {
+    @Test func historyUnderNegotiatedSecurityMergesIntoSavedProfile() {
+        let ssid = Data("Home".utf8)
+        let negotiated = NetworkID(ssid: ssid, security: 4)
+        let saved = NetworkID(ssid: ssid, security: 13)
+        let date = Date(timeIntervalSince1970: 1_766_000_000)
+        var profiles = PerformanceProfiles()
+        for tick in 0 ..< 3 {
+            profiles.record(Link(state: .connected, network: negotiated, bssid: "ap", rate: 400), at: date.addingTimeInterval(Double(tick)))
+        }
+        profiles.record(Link(state: .connected, network: saved, bssid: "ap", rate: 800), at: date.addingTimeInterval(10))
+        let moved = profiles.adoptSavedProfiles([saved])
+        #expect(moved)
+        #expect(profiles.profile(for: negotiated) == nil)
+        #expect(profiles.profile(for: saved)?.phyRate?.count == 4)
+        #expect(profiles.profile(for: saved)?.phyRate?.typicalValue == 500)
+        #expect(profiles.profile(for: saved, bssid: "ap")?.phyRate?.count == 4)
+        let movedAgain = profiles.adoptSavedProfiles([saved])
+        #expect(!movedAgain)
+    }
+
+    @Test func savedOrUnrelatedIdentitiesStay() {
+        let a = NetworkID(ssid: Data("A".utf8), security: 4)
+        let b = NetworkID(ssid: Data("B".utf8), security: 13)
+        var profiles = PerformanceProfiles()
+        profiles.record(Link(state: .connected, network: a, rate: 100), at: .now)
+        let moved = profiles.adoptSavedProfiles([a, b])
+        #expect(!moved)
+        #expect(profiles.profile(for: a) != nil)
+    }
+}

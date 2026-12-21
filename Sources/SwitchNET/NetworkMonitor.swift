@@ -115,6 +115,7 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
         logging = defaults.string(forKey: "logging").flatMap(Logging.init(rawValue:)) ?? .standard
         automaticChecks = defaults.data(forKey: "automaticChecks")
             .flatMap { try? JSONDecoder().decode(AutomaticChecks.self, from: $0) } ?? AutomaticChecks()
+        manualSwitchingEnabled = defaults.bool(forKey: "manualSwitching")
         super.init()
         location?.delegate = self
         authorization = location?.authorizationStatus ?? .authorizedAlways
@@ -188,6 +189,8 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
 
     func start() {
         guard loop == nil else { return }
+        // Metadata only: which networks have SwitchNET stored copies, for manual switching.
+        if !mock { credentialStorage.run(.list, known: [], excluded: []) }
         loop = Task { [weak self, history] in
             await history.restore()
             guard !Task.isCancelled else { return }
@@ -290,9 +293,70 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
         case finished(AssociationExperiment.Result)
     }
 
-    /// Rechecks readiness immediately before joining, pauses monitoring for the run and
-    /// stops at sleep, permission, VPN or monitoring changes. Results stay in the settings session.
+    /// The settings experiment: any credential source, outcome-only history without network names.
     func runAssociationExperiment(candidate: NetworkID, source: AssociationCredentialSource) async -> AssociationExperimentRun {
+        let run = await join(candidate, source: source)
+        if case .finished(let result) = run {
+            record(.associationExperiment, "Association experiment finished: \(AssociationExperimentText.outcome(result.outcome)).")
+        }
+        return run
+    }
+
+    // MARK: Manual switching
+
+    var manualSwitchingEnabled: Bool {
+        didSet { defaults.set(manualSwitchingEnabled, forKey: "manualSwitching") }
+    }
+    /// The last menu bar switch, shown in the popover until the next decision.
+    private(set) var manualSwitchResult: (candidate: NetworkID, message: String, succeeded: Bool)?
+    /// Set from the click until the switch finishes, including any wait for a scan in progress.
+    private(set) var switchPending = false
+
+    func manualSwitchIneligibility(to candidate: NetworkID) -> ManualSwitching.Ineligible? {
+        ManualSwitching.check(enabled: manualSwitchingEnabled && !mock, previous: link.network, candidate: candidate,
+                              stored: credentialStorage.storedNetworks, policy: policy, vpnStatus: vpnStatus,
+                              busy: associationRunning || switchPending || sleeping)
+    }
+
+    /// A user-initiated switch to a recommended network, using stored copies for the join and any restoration.
+    func switchNetwork(to candidate: NetworkID) {
+        guard manualSwitchIneligibility(to: candidate) == nil else { return }
+        manualSwitchResult = nil
+        switchPending = true
+        Task {
+            let run = await join(candidate, source: .storedCopy)
+            switchPending = false
+            let message: String
+            var succeeded = false
+            switch run {
+            case .notReady(let report):
+                message = report?.issues.first.map { "Not switched: \($0.rawValue.lowercased())." }
+                    ?? "Not switched: monitoring was busy. Try again."
+            case .finished(let result):
+                if case .accepted = result.outcome {
+                    succeeded = true
+                    engine.lastSuccessfulSwitch = .now
+                    message = "Switched to \(candidate.name)."
+                } else {
+                    if case .failed = result.outcome { engine.lastFailure[candidate] = .now }
+                    message = "Switch to \(candidate.name) did not complete: \(AssociationExperimentText.outcome(result.outcome))."
+                }
+            }
+            manualSwitchResult = (candidate, message, succeeded)
+            record(.manualSwitch, message)
+            try? await Task.sleep(for: .seconds(60))
+            if manualSwitchResult?.message == message { manualSwitchResult = nil }
+        }
+    }
+
+    /// Rechecks readiness immediately before joining, pauses monitoring for the run and
+    /// stops at sleep, permission, VPN or monitoring changes.
+    private func join(_ candidate: NetworkID, source: AssociationCredentialSource) async -> AssociationExperimentRun {
+        // A routine refresh or scan may be in flight when the user clicks; let it finish first.
+        let deadline = ContinuousClock.now + .seconds(15)
+        while refreshing, !associationRunning, ContinuousClock.now < deadline {
+            try? await Task.sleep(for: .milliseconds(250))
+        }
         guard !mock, !sleeping, !refreshing, !associationRunning,
               let previous = link.network, let provider = provider as? MacOSWiFiProvider else { return .notReady(nil) }
         refreshing = true
@@ -301,7 +365,7 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
         defer {
             refreshing = false
             associationRunning = false
-            // Reconcile the real interface state; the experiment changed it outside the monitor.
+            // Reconcile the real interface state; the join changed it outside the monitor.
             generation += 1
             connectivity.invalidate()
             schedule.restart(at: .now)
@@ -324,7 +388,6 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
                     return token == generation && !sleeping && authorized
                 }
             })
-        record(.associationExperiment, "Association experiment finished: \(AssociationExperimentText.outcome(result.outcome)).")
         return .finished(result)
     }
 
@@ -414,6 +477,7 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
                     guard token == generation else { return }
                     scan = result
                     savedProfiles = result.known
+                    history.adoptSavedProfiles(result.known)
                     nearbyAccessPoints = result.nearby.filter {
                         result.known.contains($0.network) && $0.network.ssid != link.network?.ssid
                     }

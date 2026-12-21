@@ -20,7 +20,7 @@ public enum OptimizationProfile: String, Codable, CaseIterable, Identifiable, Se
     fileprivate var requiredBasis: RecommendationBasis? {
         switch self {
         case .balanced: nil
-        case .bandwidth: .phyRate
+        case .bandwidth: .phyRate   // or .estimatedRate; see `satisfies`
         case .latency: .gatewayLatency
         case .reliability: .signalStability
         }
@@ -28,7 +28,12 @@ public enum OptimizationProfile: String, Codable, CaseIterable, Identifiable, Se
 }
 
 public enum RecommendationBasis: String, Codable, Sendable {
-    case phyRate, gatewayLatency, signalStability, recovery
+    case phyRate, gatewayLatency, signalStability, recovery, estimatedRate
+
+    /// Throughput evidence from the current scan stands in for prior PHY rates.
+    fileprivate func satisfies(_ required: RecommendationBasis) -> Bool {
+        self == required || (required == .phyRate && self == .estimatedRate)
+    }
 
     func explanation(for network: NetworkID) -> String {
         switch self {
@@ -36,6 +41,7 @@ public enum RecommendationBasis: String, Codable, Sendable {
         case .gatewayLatency: "Prior checks suggest faster TCP handshakes to the gateway on \(network.name)."
         case .signalStability: "Prior samples suggest more stable Wi-Fi signal quality on \(network.name)."
         case .recovery: "\(network.name) is a stable recovery option."
+        case .estimatedRate: "The current scan suggests a much faster Wi-Fi link on \(network.name)."
         }
     }
 }
@@ -65,9 +71,21 @@ struct PerformanceComparison {
         let weights = policy.optimizationProfile.weights
         var scores: [Contribution] = []
 
-        if let currentRate, currentRate > 0, let prior = reading(estimate.priorPHYRate, date: date) {
-            let gain = (prior.value - currentRate) / max(prior.value, currentRate)
-            scores.append(Contribution(basis: .phyRate, advantage: gain * prior.confidence * weights.phyRate))
+        // Throughput: prior PHY rates count in proportion to how well the candidate's signal now matches
+        // the signal they were recorded at; the current scan's estimate fills the rest.
+        if let currentRate, currentRate > 0 {
+            let live = LinkRateEstimate.rate(for: candidate).map { rate in
+                (rate - currentRate) / max(rate, currentRate) * liveConfidence * weights.phyRate
+            }
+            if let prior = reading(estimate.priorPHYRate, date: date) {
+                let gain = (prior.value - currentRate) / max(prior.value, currentRate)
+                let place = locationMatch(candidate, profiles: profiles, date: date)
+                let history = gain * prior.confidence * weights.phyRate
+                let advantage = place * history + (1 - place) * (live ?? 0)
+                scores.append(Contribution(basis: place >= 0.5 || live == nil ? .phyRate : .estimatedRate, advantage: advantage))
+            } else if let live {
+                scores.append(Contribution(basis: .estimatedRate, advantage: live))
+            }
         }
 
         if let latency = bestGatewayComparison(candidate, currentNetwork: network, currentBSSID: current.bssid,
@@ -82,7 +100,7 @@ struct PerformanceComparison {
         }
 
         if let required = policy.optimizationProfile.requiredBasis,
-           !scores.contains(where: { $0.basis == required && $0.advantage > 0 }) {
+           !scores.contains(where: { $0.basis.satisfies(required) && $0.advantage > 0 }) {
             return nil
         }
 
@@ -102,6 +120,21 @@ struct PerformanceComparison {
         }
         let score = performanceGain + potentialWeight - penalty
         return score > 0 ? Self(score: score, basis: basis) : nil
+    }
+
+    /// How much the current scan's evidence is trusted against history: an estimate, not a measurement.
+    static let liveConfidence = 0.5
+
+    /// Prior link rates describe where they were recorded. When the candidate is now much weaker
+    /// than its typical recorded signal, the Mac has probably moved and that history no longer applies.
+    /// Full weight within 6 dB, none at 18 dB or more.
+    static func locationMatch(_ candidate: Candidate, profiles: PerformanceProfiles, date: Date) -> Double {
+        guard let now = candidate.signal.rssi,
+              case .historical(let typical, _, _, _) = profiles.evidence(
+                for: candidate.network, bssid: candidate.bssid, at: date, metric: { $0.rssi })
+        else { return 1 }
+        let weaker = typical - Double(now)
+        return max(0, min(1, 1 - (weaker - 6) / 12))
     }
 
     private static func bestGatewayComparison(_ candidate: Candidate, currentNetwork: NetworkID, currentBSSID: String?,

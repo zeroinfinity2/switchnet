@@ -22,7 +22,7 @@ public struct ConnectionHistory: Codable, Equatable, Sendable {
         public enum Kind: String, Codable, Sendable {
             case connected, disconnected, sleep, wake, routeAvailable, routeUnavailable
             case scanFailed, scanRecovered, waiting, stayed, evaluating, recommended, connectivityCheck, vpnChanged
-            case localNetworkChanged, associationExperiment
+            case localNetworkChanged, associationExperiment, manualSwitch
         }
 
         public var id = UUID()
@@ -83,6 +83,12 @@ public struct ConnectionHistory: Codable, Equatable, Sendable {
     public mutating func recordGateway(_ check: ConnectivityCheck, on link: Link, at date: Date) {
         if performanceProfiles == nil { performanceProfiles = PerformanceProfiles() }
         performanceProfiles?.recordGateway(check, on: link, at: date)
+    }
+
+    /// See `PerformanceProfiles.adoptSavedProfiles`.
+    @discardableResult
+    public mutating func adoptSavedProfiles(_ saved: Set<NetworkID>) -> Bool {
+        performanceProfiles?.adoptSavedProfiles(saved) ?? false
     }
 
     /// The current run may have captured events before the archive finished loading.

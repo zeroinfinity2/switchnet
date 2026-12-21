@@ -1,0 +1,38 @@
+import Foundation
+
+/// Security types the verified join path covers: WPA/WPA2, WPA2 and WPA2/WPA3 Personal profiles,
+/// which all take a passphrase. CoreWLAN raw values.
+public enum AssociationScope {
+    public static let securityTypes: Set<Int> = [3, 4, 13]
+}
+
+/// Whether the user can switch to a recommended network from the menu bar.
+/// Joins need a SwitchNET stored copy: macOS does not hand its saved password to the public API.
+public enum ManualSwitching {
+    public enum Ineligible: String, Equatable, Sendable {
+        case disabled = "Manual switching is off in Settings."
+        case notConnected = "Connect to a saved network first."
+        case alreadyConnected = "Already connected to this network."
+        case candidateCopy = "Import a stored copy of this network's password to switch from SwitchNET."
+        case previousCopy = "Import a stored copy of the current network's password so SwitchNET can return if the switch fails."
+        case security = "This network's security type isn't supported for switching yet."
+        case excluded = "This network is excluded."
+        case vpn = "Switching is unavailable while a VPN is active or uncertain."
+        case busy = "Monitoring is busy."
+    }
+
+    public static func check(enabled: Bool, previous: NetworkID?, candidate: NetworkID, stored: Set<NetworkID>,
+                             policy: SwitchingPolicy, vpnStatus: VPNStatus, busy: Bool) -> Ineligible? {
+        guard enabled else { return .disabled }
+        guard let previous else { return .notConnected }
+        guard previous != candidate else { return .alreadyConnected }
+        guard !policy.excluded.contains(candidate) else { return .excluded }
+        guard AssociationScope.securityTypes.contains(candidate.security),
+              AssociationScope.securityTypes.contains(previous.security) else { return .security }
+        guard stored.contains(candidate) else { return .candidateCopy }
+        guard stored.contains(previous) else { return .previousCopy }
+        guard vpnStatus == .notDetected else { return .vpn }
+        guard !busy else { return .busy }
+        return nil
+    }
+}

@@ -2,6 +2,11 @@
 
 ## Unreleased · v0.3.0
 
+- Recommendations weigh what the current scan shows. A candidate's band, channel width, Wi-Fi generation and signal give an estimated link rate that can justify leaving a weak connection when it is well above the live rate. Prior link rates count in proportion to how closely the candidate's signal matches the signal they were recorded at. Previously SwitchNET recommended an extender's 2.4 GHz network from fast history recorded near the extender, while the router's own 5 GHz network was much stronger.
+- Merge performance history split between a network's negotiated security and its saved profile.
+- Wait for a scan in progress before a manual switch instead of refusing it.
+- Add Enter Password… to per-network credential storage, so a password copied from System Settings with Touch ID can be stored without the administrator dialog. The clipboard is cleared afterwards if it still holds the password.
+- Add opt-in manual switching. With Manual switching on, the menu bar shows a Switch button for a recommended network and for eligible saved nearby networks. A switch reruns readiness, joins once with the SwitchNET stored copy, verifies the connection and local IP, and rejoins the previous network with its stored copy if it fails. Both networks need stored copies. Results appear in the menu bar and History. SwitchNET never switches on its own.
 - Identify the current connection by its saved profile when the interface reports the negotiated security, such as WPA2 Personal on a WPA2/WPA3 transition profile. The current network was previously treated as unsaved, absent from scans and as its own alternative. History and per-network evidence recorded before this change keep the old identity.
 - Stop reporting a possible VPN for macOS system tunnels that carry only link-local addresses. A tunnel now counts only with a routable address.
 - Accept WPA/WPA2 Personal and WPA2/WPA3 Personal transition profiles in the initial association test scope. Readiness and the experiment show each network's saved security type.

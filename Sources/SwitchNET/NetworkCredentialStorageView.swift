@@ -1,4 +1,5 @@
 #if os(macOS)
+import AppKit
 import SwiftUI
 import SwitchNETCore
 
@@ -8,6 +9,9 @@ struct NetworkCredentialStorageView: View {
     @State private var domain = CredentialDomain.system
     @State private var pending: StoredCredentialRequest?
     @State private var confirming = false
+    @State private var entering = false
+    @State private var enteredText = ""
+    @State private var clipboardNote: String?
     private var storage: NetworkCredentialStorage { model.credentialStorage }
 
     var body: some View {
@@ -33,6 +37,9 @@ struct NetworkCredentialStorageView: View {
                     Button("Import Saved Password…") { prepare(.importFrom(network, domain)) }
                         .disabled(storage.running || model.credentialAccess.running || model.sleeping || !eligible.contains(network)
                                   || storage.storedNetworks.contains(network))
+                    Button("Enter Password…") { enteredText = ""; clipboardNote = nil; entering = true }
+                        .disabled(storage.running || model.sleeping || !eligible.contains(network)
+                                  || storage.storedNetworks.contains(network))
                     HStack {
                         Button("Verify Stored Access") { run(.verify(network)) }
                         Button("Remove SwitchNET Copy…") { prepare(.remove(network)) }
@@ -52,11 +59,14 @@ struct NetworkCredentialStorageView: View {
                 if let record = storage.record {
                     Text(message(record.result)).font(.callout)
                 }
+                if let clipboardNote {
+                    Text(clipboardNote).font(.callout).foregroundStyle(.secondary)
+                }
                 if let issue = storage.cleanupIssue, issue.result != storage.record?.result {
                     Label(message(issue.result), systemImage: "exclamationmark.triangle")
                         .font(.callout)
                 }
-                Text("Import may require administrator authorization once for this copy. Verify reads only the SwitchNET entry. Keychain locks or a changed app signature may still prompt. Network switching remains disabled.")
+                Text("Import may require administrator authorization once for this copy. Verify reads only the SwitchNET entry. Enter Password… avoids that dialog: copy the password from System Settings › Wi-Fi with Touch ID, then paste it. Keychain locks or a changed app signature may still prompt.")
                     .font(.callout).foregroundStyle(.secondary)
             }
         }
@@ -78,6 +88,7 @@ struct NetworkCredentialStorageView: View {
             default: Text("Your Wi-Fi connection stays unchanged.")
             }
         }
+        .sheet(isPresented: $entering) { entrySheet }
         .onAppear { if !model.mock { run(.list) } }
         .onChange(of: network) { clear() }
         .onChange(of: domain) { clear() }
@@ -85,6 +96,49 @@ struct NetworkCredentialStorageView: View {
         .onChange(of: model.authorization) { clear() }
         .onChange(of: model.sleeping) { clear() }
         .onDisappear { clear() }
+    }
+
+    private var entrySheet: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Enter the password for \(network?.name ?? "this network")").font(.headline)
+            Text("In System Settings › Wi-Fi, click … next to the network, choose Copy Password and confirm with Touch ID. Paste it here. SwitchNET stores it as an encrypted copy in your login Keychain and clears the clipboard afterwards.")
+                .font(.callout).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            SecureField("Wi-Fi password", text: $enteredText)
+                .textFieldStyle(.roundedBorder)
+                .onSubmit(saveEntered)
+            if !enteredText.isEmpty, !EnteredCredential.isValidPassphrase(enteredText) {
+                Text("Wi-Fi passwords are 8–63 characters, or 64 hexadecimal digits.")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+            Text("SwitchNET can't check the password until it switches. A wrong password shows up as a failed switch, and SwitchNET then rejoins your current network.")
+                .font(.caption).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack {
+                Spacer()
+                Button("Cancel", role: .cancel) { enteredText = ""; entering = false }
+                    .keyboardShortcut(.cancelAction)
+                Button("Save Copy", action: saveEntered)
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(!EnteredCredential.isValidPassphrase(enteredText))
+            }
+        }
+        .padding(20)
+        .frame(width: 420)
+    }
+
+    private func saveEntered() {
+        guard let network, EnteredCredential.isValidPassphrase(enteredText) else { return }
+        let text = enteredText
+        enteredText = ""
+        entering = false
+        run(.storeEntered(network, EnteredCredential(text)))
+        // Clear the clipboard only if it still holds this password, so unrelated contents survive.
+        let pasteboard = NSPasteboard.general
+        if pasteboard.string(forType: .string) == text {
+            pasteboard.clearContents()
+            clipboardNote = "Clipboard cleared."
+        }
     }
 
     private var eligible: Set<NetworkID> {
@@ -116,6 +170,7 @@ struct NetworkCredentialStorageView: View {
         case .readable: "Stored copy is readable. No original Wi-Fi credential lookup was made."
         case .removed: "SwitchNET copy removed."
         case .absent: "No SwitchNET copy found."
+        case .invalidPassword: "That isn't a valid Wi-Fi password. Nothing was stored."
         case .unknownNetwork: "The saved Wi-Fi profile is no longer available."
         case .unsupportedNetwork: "Only saved personal-network passwords can be imported."
         case .excluded: "This network is excluded."

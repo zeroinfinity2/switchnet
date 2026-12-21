@@ -64,12 +64,28 @@ struct OptimizationProfileTests {
         }
     }
 
-    @Test func strongerSignalAndAdvertisedCapabilitiesDoNotQualifyByThemselves() {
-        var engine = SwitchingEngine()
-        for time in [0.0, 10, 20] {
-            #expect(engine.evaluate(snapshot(time), freshScan: candidates, policy: SwitchingPolicy()) ==
-                .stay("No eligible saved network has enough evidence of better performance."))
+    @Test func scanEstimateQualifiesOnlyAWeakLinkWithALargeGain() {
+        // Weak link at 350 Mbps; a Wi-Fi 6 80 MHz candidate at -55 dBm is estimated near 1 Gbps.
+        var weak = SwitchingEngine()
+        _ = weak.evaluate(snapshot(0), freshScan: candidates, policy: SwitchingPolicy())
+        guard case .recommend(_, _, .estimatedRate) = weak.evaluate(snapshot(10), freshScan: candidates,
+                                                                     policy: SwitchingPolicy()) else {
+            Issue.record("Expected a recommendation from the scan estimate")
+            return
         }
+        // A healthy link never switches on an estimate alone.
+        var healthy = SwitchingEngine()
+        for time in [0.0, 10, 20] {
+            #expect(healthy.evaluate(snapshot(time, rssi: -60, rate: 300), freshScan: candidates,
+                                     policy: SwitchingPolicy()) ==
+                .stay("Current connection has a healthy signal. No verified performance advantage."))
+        }
+        // Without band information there is no estimate, and signal strength alone does not qualify.
+        let bare = Scan(known: [faster], nearby: [Candidate(network: faster, bssid: faster.name,
+                                                            signal: Signal(rssi: -50, noise: -95))])
+        var unknown = SwitchingEngine()
+        #expect(unknown.evaluate(snapshot(0), freshScan: bare, policy: SwitchingPolicy()) ==
+            .stay("No eligible saved network has enough evidence of better performance."))
     }
 
     @Test func healthyLinkRequiresALargerPerformanceAdvantage() {

@@ -47,6 +47,10 @@ final class HistoryStore {
         changed()
     }
 
+    func adoptSavedProfiles(_ saved: Set<NetworkID>) {
+        if snapshot.adoptSavedProfiles(saved) { changed() }
+    }
+
     func recordGateway(_ check: ConnectivityCheck, on link: Link, at date: Date) {
         snapshot.recordGateway(check, on: link, at: date)
         changed()

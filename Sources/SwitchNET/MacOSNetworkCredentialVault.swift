@@ -19,6 +19,8 @@ struct MacOSNetworkCredentialVault: NetworkCredentialVault {
                     case let .remove(network): return keychain.remove(network)
                     case let .importFrom(network, domain):
                         return importCredential(network, domain: domain, consent: consent)
+                    case let .storeEntered(network, credential):
+                        return storeEntered(network, credential: credential, consent: consent)
                     }
                 }
                 continuation.resume(returning: result)
@@ -35,6 +37,28 @@ struct MacOSNetworkCredentialVault: NetworkCredentialVault {
             $0.ssidData == network.ssid && $0.security.rawValue == network.security
         }) else { return .unknownNetwork }
         return nil
+    }
+
+    /// Saves a password the user entered. No macOS keychain is read, so no authorization dialog appears.
+    private func storeEntered(_ network: NetworkID, credential: EnteredCredential,
+                              consent: CredentialStorageConsent) -> StoredCredentialResult {
+        guard var bytes = credential.consume() else { return .cancelled }
+        defer { bytes.withUnsafeMutableBufferPointer { $0.update(repeating: 0) } }
+        guard let text = String(bytes: bytes, encoding: .utf8), EnteredCredential.isValidPassphrase(text) else {
+            return .invalidPassword
+        }
+        if let rejection = validate(network) { return rejection }
+        let existing = keychain.contains(network)
+        guard existing == .absent else { return existing }
+        return CredentialStorageCommit.perform(consent: consent, insert: {
+            keychain.insert(network, password: Data(bytes))
+        }, removeNewCopy: {
+            switch keychain.remove(network) {
+            case .removed, .absent: return errSecSuccess
+            case let .storageFailure(status): return status
+            default: return errSecInternalError
+            }
+        })
     }
 
     private func importCredential(_ network: NetworkID, domain: CredentialDomain,

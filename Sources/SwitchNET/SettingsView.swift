@@ -69,6 +69,12 @@ struct SettingsView: View {
     @ViewBuilder private var general: some View {
         Section("General") {
             LabeledContent("Default mode", value: "Monitor Only")
+            Toggle("Manual switching", isOn: $model.manualSwitchingEnabled)
+                .toggleStyle(.switch)
+                .disabled(model.mock)
+            Text("Shows a Switch button in the menu bar when SwitchNET recommends a network. Both networks need a stored copy under Advanced › Per-network credential storage, because macOS does not share its saved passwords with apps. SwitchNET never switches on its own.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
             Picker("Menu bar", selection: $model.menuText) {
                 Text("Icon only").tag(NetworkMonitor.MenuText.icon)
                 Text("Icon + signal").tag(NetworkMonitor.MenuText.rssi)

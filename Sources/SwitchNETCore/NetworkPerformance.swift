@@ -29,6 +29,16 @@ public struct PerformanceProfiles: Codable, Equatable, Sendable {
             lastObserved = date
         }
 
+        /// Combines two histories of the same metric, weighting each typical value by its sample count.
+        fileprivate func merged(with other: Observations) -> Observations {
+            var result = self
+            let total = count + other.count
+            result.typicalValue = (typicalValue * Double(count) + other.typicalValue * Double(other.count)) / Double(total)
+            result.count = total
+            result.lastObserved = max(lastObserved, other.lastObserved)
+            return result
+        }
+
         fileprivate mutating func record(_ value: Double, date: Date) {
             if date < lastObserved {
                 self = Self(value, date: date)
@@ -68,6 +78,25 @@ public struct PerformanceProfiles: Codable, Equatable, Sendable {
             if gatewayLatencies == nil { gatewayLatencies = [:] }
             gatewayLatencies?[port] = latency
             lastSeen = date
+        }
+
+        fileprivate func merged(with other: Profile) -> Profile {
+            func combine(_ a: Observations?, _ b: Observations?) -> Observations? {
+                switch (a, b) {
+                case let (a?, b?): a.merged(with: b)
+                default: a ?? b
+                }
+            }
+            var result = self
+            result.phyRate = combine(phyRate, other.phyRate)
+            result.rssi = combine(rssi, other.rssi)
+            result.snr = combine(snr, other.snr)
+            result.snrVariation = combine(snrVariation, other.snrVariation)
+            var latencies = gatewayLatencies ?? [:]
+            for (port, value) in other.gatewayLatencies ?? [:] { latencies[port] = combine(latencies[port], value) }
+            result.gatewayLatencies = latencies.isEmpty ? nil : latencies
+            result.lastSeen = max(lastSeen, other.lastSeen)
+            return result
         }
 
         private static func update(_ observations: inout Observations?, value: Double?, date: Date) {
@@ -116,6 +145,35 @@ public struct PerformanceProfiles: Codable, Equatable, Sendable {
            let oldest = accessPoints.min(by: { $0.value.lastSeen < $1.value.lastSeen })?.key {
             accessPoints.removeValue(forKey: oldest)
         }
+    }
+
+    /// Moves history recorded under a connection's negotiated security (for example WPA2 Personal)
+    /// to its saved profile (for example WPA2/WPA3 Personal). Earlier versions identified the current
+    /// connection by negotiated security, so one network's history could be split in two.
+    /// Returns true when anything moved.
+    @discardableResult
+    public mutating func adoptSavedProfiles(_ saved: Set<NetworkID>) -> Bool {
+        func target(_ id: NetworkID) -> NetworkID? {
+            guard !saved.contains(id),
+                  let profile = NetworkID.savedProfile(ssid: id.ssid, negotiatedSecurity: id.security, among: saved),
+                  profile != id else { return nil }
+            return profile
+        }
+        var moved = false
+        for (id, profile) in networks {
+            guard let destination = target(id) else { continue }
+            networks[id] = nil
+            networks[destination] = networks[destination].map { $0.merged(with: profile) } ?? profile
+            moved = true
+        }
+        for (key, profile) in accessPoints {
+            guard let destination = target(key.network) else { continue }
+            let newKey = AccessPointID(network: destination, bssid: key.bssid)
+            accessPoints[key] = nil
+            accessPoints[newKey] = accessPoints[newKey].map { $0.merged(with: profile) } ?? profile
+            moved = true
+        }
+        return moved
     }
 
     public func profile(for network: NetworkID, bssid: String? = nil) -> Profile? {

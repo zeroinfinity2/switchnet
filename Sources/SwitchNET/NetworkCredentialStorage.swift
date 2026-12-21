@@ -27,7 +27,10 @@ final class NetworkCredentialStorage {
     func run(_ request: StoredCredentialRequest, known: Set<NetworkID>, excluded: Set<NetworkID>) {
         guard !running else { return }
         running = true
-        if case .importFrom = request { importing = true } else { importing = false }
+        switch request {
+        case .importFrom, .storeEntered: importing = true
+        default: importing = false
+        }
         cancellationRequested = false
         record = nil
         let token = generation
@@ -56,7 +59,7 @@ final class NetworkCredentialStorage {
             self.consent = nil
             if case .cleanupRequired = result {
                 cleanupIssue = Record(request: request, result: result)
-            } else if let cleanupIssue, case let .importFrom(network, _) = cleanupIssue.request,
+            } else if let cleanupIssue, let network = Self.target(of: cleanupIssue.request),
                       refreshedNetworks?.contains(network) == false {
                 self.cleanupIssue = nil
             }
@@ -66,6 +69,13 @@ final class NetworkCredentialStorage {
                 // Do not hide a stored-copy cleanup failure when the user leaves the pane.
                 record = Record(request: request, result: result)
             }
+        }
+    }
+
+    private static func target(of request: StoredCredentialRequest) -> NetworkID? {
+        switch request {
+        case let .importFrom(network, _), let .storeEntered(network, _): network
+        default: nil
         }
     }
 

@@ -28,7 +28,7 @@ struct MacOSWiFiProvider: WiFiProvider {
                 let profiles = configuration?.networkProfiles.compactMap { $0 as? CWNetworkProfile } ?? []
                 let supported = Set(profiles.compactMap { profile -> NetworkID? in
                     // WPA/WPA2 and WPA2/WPA3 profiles take the same passphrase as WPA2 Personal.
-                    guard [.wpa2Personal, .wpaPersonalMixed, .wpa3Transition].contains(profile.security),
+                    guard AssociationScope.securityTypes.contains(profile.security.rawValue),
                           let ssid = profile.ssidData else { return nil }
                     return NetworkID(ssid: ssid, security: profile.security.rawValue)
                 })

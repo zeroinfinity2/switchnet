@@ -38,6 +38,7 @@ struct QuickLookPopover: View {
             }
             Divider()
             latestDecision
+            switchControl
             Divider()
             actions
         }
@@ -60,7 +61,7 @@ struct QuickLookPopover: View {
                 }
             }
             HStack(spacing: 6) {
-                Text("Monitor Only")
+                Text(model.manualSwitchingEnabled && !model.mock ? "Manual switching" : "Monitor Only")
                     .font(.caption.weight(.medium))
                     .padding(.horizontal, 7)
                     .padding(.vertical, 3)
@@ -159,6 +160,12 @@ struct QuickLookPopover: View {
                     Text(item.signal.rssi.map { "\($0) dBm" } ?? "Unavailable")
                         .monospacedDigit()
                         .foregroundStyle(.secondary)
+                    if model.manualSwitchingEnabled, !model.mock, !model.associationRunning, !model.switchPending,
+                       model.manualSwitchIneligibility(to: item.network) == nil {
+                        Button("Switch") { model.switchNetwork(to: item.network) }
+                            .controlSize(.small)
+                            .help("Join \(item.network.name) using its SwitchNET stored copy")
+                    }
                 }
                 .padding(.vertical, 4)
                 .accessibilityElement(children: .combine)
@@ -181,6 +188,32 @@ struct QuickLookPopover: View {
         .background(.tint.opacity(0.13), in: RoundedRectangle(cornerRadius: 7))
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Latest decision. \(model.decision.explanation)")
+    }
+
+    private var recommendedNetwork: NetworkID? {
+        if case .recommend(let network, _, _) = model.decision { network } else { nil }
+    }
+
+    @ViewBuilder private var switchControl: some View {
+        if model.associationRunning || model.switchPending {
+            HStack(spacing: 6) {
+                ProgressView().controlSize(.small)
+                Text("Switching… Monitoring is paused.").font(.callout)
+            }
+        } else if let result = model.manualSwitchResult {
+            Label(result.message, systemImage: result.succeeded ? "checkmark.circle" : "exclamationmark.triangle")
+                .font(.callout)
+                .foregroundStyle(result.succeeded ? Color.secondary : Color.orange)
+                .fixedSize(horizontal: false, vertical: true)
+        } else if let network = recommendedNetwork, model.manualSwitchingEnabled, !model.mock {
+            if let reason = model.manualSwitchIneligibility(to: network) {
+                Text(reason.rawValue).font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                Button("Switch to \(network.name)") { model.switchNetwork(to: network) }
+                    .help("Joins this network once using its SwitchNET stored copy. If it fails, SwitchNET rejoins the current network.")
+            }
+        }
     }
 
     private var decisionSymbol: String {
