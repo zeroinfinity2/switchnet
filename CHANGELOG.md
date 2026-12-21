@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased · v1.0.1
+
+- Send one notification when SwitchNET acts on a recommendation: an automatic switch sends only "Wi-Fi switched", and a hotspot offer sends only its question, without the recommendation alert before it.
+
 ## v1.0.0 · 2026-12-21
 
 - Set the app version to 1.0.0; builds previously reported 0.1.0.

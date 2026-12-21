@@ -391,7 +391,10 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
         guard offer != hotspotOffer else { return }
         hotspotOffer = offer
         if let offer {
-            if hotspotOfferIneligibility(offer) == nil { recommendationNotifications.askToJoinHotspot(named: offer.name) }
+            if hotspotOfferIneligibility(offer) == nil {
+                recommendationNotifications.cancelDelivery()
+                recommendationNotifications.askToJoinHotspot(named: offer.name)
+            }
         } else {
             recommendationNotifications.withdrawHotspotQuestion()
         }
@@ -456,6 +459,8 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
             automaticHold = hold == .noRecommendation || hold == .monitorOnly ? nil : hold
         case .success(let candidate):
             automaticHold = nil
+            // The "Wi-Fi switched" notification replaces the recommendation alert queued by this decision.
+            recommendationNotifications.cancelDelivery()
             automaticAttempts.append(.now)
             performSwitch(to: candidate, automatic: true)
         }
