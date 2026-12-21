@@ -11,6 +11,22 @@ enum ConnectivityProbes {
         }
     }
 
+    /// Serializes the tracker between the connection's handlers and the time limit.
+    private final class LockedTracker: @unchecked Sendable {
+        private let lock = NSLock()
+        private var tracker = GatewayProbeTracker()
+
+        func observe(_ observation: GatewayProbeTracker.Observation) -> ConnectivityCheck.Outcome? {
+            lock.withLock { tracker.observe(observation) }
+        }
+
+        func outcomeAtTimeout(localNetworkBlocked: Bool) -> ConnectivityCheck.Outcome {
+            lock.withLock { tracker.outcomeAtTimeout(localNetworkBlocked: localNetworkBlocked) }
+        }
+    }
+
+    private static func blocked(_ path: NWPath?) -> Bool { path?.unsatisfiedReason == .localNetworkDenied }
+
     static func gateway(on path: NWPath?, port: NWEndpoint.Port) async -> ConnectivityCheck {
         guard let path, path.status == .satisfied,
               let host = path.gateways.lazy.compactMap({ gateway -> NWEndpoint.Host? in
@@ -27,25 +43,29 @@ enum ConnectivityProbes {
         parameters.prohibitConstrainedPaths = true
         let connection = NWConnection(host: host, port: port, using: parameters)
         let (states, continuation) = AsyncStream.makeStream(of: ConnectivityCheck.Outcome.self, bufferingPolicy: .bufferingOldest(1))
+        let tracker = LockedTracker()
 
         connection.stateUpdateHandler = { [weak connection] state in
-            let outcome: ConnectivityCheck.Outcome
+            let observation: GatewayProbeTracker.Observation
             switch state {
-            case .ready:
-                outcome = .connected
-            case .waiting(.posix(.ECONNREFUSED)), .failed(.posix(.ECONNREFUSED)):
-                outcome = .portRefused
-            case .waiting where connection?.currentPath?.unsatisfiedReason == .localNetworkDenied:
-                outcome = .localNetworkDenied
-            case .failed:
-                outcome = .failed
-            case .cancelled:
-                outcome = .cancelled
-            default:
-                return
+            case .ready: observation = .ready
+            case .waiting(.posix(.ECONNREFUSED)), .failed(.posix(.ECONNREFUSED)): observation = .refused
+            case .waiting: observation = .waiting(localNetworkBlocked: blocked(connection?.currentPath))
+            case .failed: observation = .failed
+            case .cancelled: observation = .cancelled
+            default: return
             }
-            continuation.yield(outcome)
-            continuation.finish()
+            if let outcome = tracker.observe(observation) {
+                continuation.yield(outcome)
+                continuation.finish()
+            }
+        }
+        // A Local Network block can arrive as a path update while the connection keeps waiting.
+        connection.pathUpdateHandler = { path in
+            if let outcome = tracker.observe(.path(localNetworkBlocked: blocked(path))) {
+                continuation.yield(outcome)
+                continuation.finish()
+            }
         }
         let start = ContinuousClock.now
         connection.start(queue: .global(qos: .utility))
@@ -62,7 +82,7 @@ enum ConnectivityProbes {
             group.addTask {
                 do { try await Task.sleep(for: .seconds(5)) }
                 catch { return .cancelled }
-                return .timedOut
+                return tracker.outcomeAtTimeout(localNetworkBlocked: blocked(connection.currentPath))
             }
             let result = await group.next() ?? .cancelled
             group.cancelAll()

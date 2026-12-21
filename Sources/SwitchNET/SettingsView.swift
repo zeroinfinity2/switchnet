@@ -256,6 +256,9 @@ struct SettingsView: View {
             .disabled(!model.canCheckConnectivity)
             if let result = model.connectivity.gatewayResult {
                 Text(result.summary).foregroundStyle(.secondary)
+                if let guidance = result.guidance {
+                    Text(guidance).foregroundStyle(.secondary)
+                }
             }
         }
         Section("HTTPS endpoint check") {

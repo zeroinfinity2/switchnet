@@ -49,7 +49,7 @@ public struct ConnectivityCheck: Codable, Equatable, Sendable {
         case .httpStatus(let status): result = "HTTP \(status)"
         case .timedOut: result = "check timed out"
         case .noGateway: result = "no IP gateway found on the Wi-Fi path"
-        case .localNetworkDenied: result = "macOS denied local network access"
+        case .localNetworkDenied: result = "macOS blocked local network access"
         case .failed:
             result = target == .gateway ? "TCP connection failed" : "no HTTPS response received"
         case .cancelled: result = "check cancelled"
@@ -57,6 +57,18 @@ public struct ConnectivityCheck: Codable, Equatable, Sendable {
         let duration = milliseconds.map { " (\($0) ms)" } ?? ""
         let port = tcpPort.map { " on port \($0)" } ?? ""
         return "\(automatic ? "Automatic check · " : "")\(target.label)\(port): \(result)\(duration)."
+    }
+
+    /// What to try next, for outcomes whose cause the user can act on.
+    public var guidance: String? {
+        switch outcome {
+        case .localNetworkDenied:
+            "Allow SwitchNET in System Settings › Privacy & Security › Local Network, then check again. A rebuilt or re-signed app may need to be allowed again."
+        case .timedOut where target == .gateway:
+            "The gateway didn't answer. If macOS shows a Local Network prompt for SwitchNET, allow it and check again; otherwise try the other port."
+        default:
+            nil
+        }
     }
 
     public static func endpointURL(from input: String) -> URL? {
