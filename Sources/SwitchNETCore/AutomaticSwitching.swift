@@ -28,6 +28,7 @@ public enum AutomaticSwitching {
         case noRecommendation
         case upgradeInStayConnected
         case rateLimited(until: Date)
+        case userChoice(until: Date)
         case ineligible(ManualSwitching.Ineligible)
 
         public var isIneligible: Bool {
@@ -42,6 +43,7 @@ public enum AutomaticSwitching {
             case .noRecommendation: "No recommendation to act on."
             case .upgradeInStayConnected: "Stay Connected switches only when the current connection is weak."
             case .rateLimited(let until): "Too many automatic switches recently. Next allowed at \(until.formatted(date: .omitted, time: .shortened))."
+            case .userChoice(let until): "The network was changed outside SwitchNET. No automatic switch until \(until.formatted(date: .omitted, time: .shortened))."
             case .ineligible(let reason): reason.rawValue
             }
         }
@@ -50,19 +52,25 @@ public enum AutomaticSwitching {
     /// At most this many automatic attempts in `window`, successful or not.
     public static let maximumAttempts = 3
     public static let window: Double = 30 * 60
+    /// How long a network change made outside SwitchNET holds off automatic switching.
+    public static let userChoiceHold: Double = 5 * 60
 
     /// - Parameters:
     ///   - pausedUntil: `.distantFuture` pauses indefinitely; a past date means not paused.
     ///   - attempts: Start times of earlier automatic attempts.
+    ///   - userChoiceAt: When the network last changed outside SwitchNET, or by a Switch button.
     ///   - eligibility: `ManualSwitching.check` for the candidate, with switching enabled.
     public static func check(mode: SwitchingMode, decision: Decision, currentRSSI: Int?, policy: SwitchingPolicy,
-                             pausedUntil: Date?, attempts: [Date], now: Date,
+                             pausedUntil: Date?, attempts: [Date], userChoiceAt: Date? = nil, now: Date,
                              eligibility: (NetworkID) -> ManualSwitching.Ineligible?) -> Result<NetworkID, Hold> {
         guard mode != .monitorOnly else { return .failure(.monitorOnly) }
         if let pausedUntil, pausedUntil > now {
             return .failure(.paused(until: pausedUntil == .distantFuture ? nil : pausedUntil))
         }
         guard case .recommend(let candidate, _, _) = decision else { return .failure(.noRecommendation) }
+        if let userChoiceAt, now.timeIntervalSince(userChoiceAt) < userChoiceHold {
+            return .failure(.userChoice(until: userChoiceAt.addingTimeInterval(userChoiceHold)))
+        }
         if mode == .stayConnected {
             guard let currentRSSI, Double(currentRSSI) < policy.weakThreshold else {
                 return .failure(.upgradeInStayConnected)

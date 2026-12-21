@@ -8,9 +8,9 @@ import Testing
     private var upgrade: Decision { .recommend(candidate, improvement: 40, basis: .phyRate) }
 
     private func check(_ mode: SwitchingMode, _ decision: Decision? = nil, rssi: Int? = -45, pausedUntil: Date? = nil,
-                       attempts: [Date] = [], ineligible: ManualSwitching.Ineligible? = nil) -> Result<NetworkID, AutomaticSwitching.Hold> {
+                       attempts: [Date] = [], userChoiceAt: Date? = nil, ineligible: ManualSwitching.Ineligible? = nil) -> Result<NetworkID, AutomaticSwitching.Hold> {
         AutomaticSwitching.check(mode: mode, decision: decision ?? upgrade, currentRSSI: rssi, policy: SwitchingPolicy(),
-                                 pausedUntil: pausedUntil, attempts: attempts, now: now, eligibility: { _ in ineligible })
+                                 pausedUntil: pausedUntil, attempts: attempts, userChoiceAt: userChoiceAt, now: now, eligibility: { _ in ineligible })
     }
 
     @Test func monitorOnlyNeverSwitches() {
@@ -47,5 +47,12 @@ import Testing
     @Test func requiresTheManualSwitchingEligibility() {
         #expect(check(.automatic, ineligible: .candidateCopy) == .failure(.ineligible(.candidateCopy)))
         #expect(check(.automatic, ineligible: .vpn) == .failure(.ineligible(.vpn)))
+    }
+
+    @Test func aUserNetworkChangeHoldsForFiveMinutes() {
+        let chosen = now.addingTimeInterval(-120)
+        #expect(check(.automatic, userChoiceAt: chosen) == .failure(.userChoice(until: chosen.addingTimeInterval(300))))
+        #expect(check(.stayConnected, rssi: -80, userChoiceAt: chosen) == .failure(.userChoice(until: chosen.addingTimeInterval(300))))
+        #expect(check(.automatic, userChoiceAt: now.addingTimeInterval(-301)) == .success(candidate))
     }
 }

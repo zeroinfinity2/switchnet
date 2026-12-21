@@ -89,6 +89,25 @@ On December 20, 2026 at 21:21, after the recommendation fix, the user walked fro
 
 On December 21, 2026 at 05:08 the user set the mode to Automatic and connected to the extender's 2.4 GHz network. SwitchNET started checking the router's 5 GHz network 65 seconds later, recommended it 13 seconds after that and switched automatically 4 seconds later, connecting at 05:10:03 using the stored copies. Still unchecked: Stay Connected, pause and resume, the attempt limit, a failed automatic switch with restoration, and a VPN or sleep during a switch.
 
+## v1.0.0 release checklist
+
+Run on the development Mac with the current dev build, Manual switching on, and SwitchNET stored copies for every network involved (Settings › Advanced › Per-network credential storage). Read results in the menu bar and Connection History. Each row takes a few minutes; rows can be done on different days.
+
+| # | Check | Steps | Pass |
+| --- | --- | --- | --- |
+| 1 | Automatic upgrade | Mode Automatic. Connect to a slower saved network near a faster one. | Switches on its own within about 90 seconds, notifies, and History shows *Switched automatically*. **Passed December 21, 2026**, twice. |
+| 2 | Stay Connected, healthy link | Mode Stay Connected. Connect to the router's 2.4 GHz network next to the router. | Recommends the 5 GHz network but does not switch. The menu says Stay Connected switches only when the connection is weak. |
+| 3 | Stay Connected, weak link | Mode Stay Connected. On the router's network, walk to where its signal falls below −67 dBm and the extender is strong. | Switches to the extender on its own. |
+| 4 | Timed pause | Mode Automatic. Pause for 15 minutes, then connect to the slower network. Choose Resume after a few minutes. | No switch while paused; the menu shows the pause and its end time. Switches within about a minute of Resume. |
+| 5 | Pause across relaunch | Pause until resumed, quit and reopen SwitchNET. | Badge still shows Paused and no switch happens until Resume. |
+| 6 | Failed switch, restoration and limits | Mode Automatic. Remove the faster network's stored copy and store a wrong password with Enter Password…. Connect to the slower network and wait 15 minutes. Afterwards remove the wrong copy and store the right one. | Each attempt fails and rejoins the slower network. Attempts are at least 2 minutes apart (failure cooldown) and stop after 3 in 30 minutes, with the menu naming the limit. |
+| 7 | Manual change | Mode Automatic. While on the faster network, choose the slower network in the macOS Wi-Fi menu. | No automatic switch for 5 minutes; the menu says the network was changed outside SwitchNET and when switching resumes. Afterwards SwitchNET may switch back. A Switch button choice holds the same way. |
+| 8 | Sleep | Mode Automatic. Sleep the Mac on the slower network for a few minutes, then wake it. | No switch during sleep or the first seconds after wake; normal behavior resumes afterwards. |
+| 9 | VPN | Mode Automatic. Turn on a VPN while on the slower network. | No switch while the VPN is on; the menu says switching is unavailable while a VPN is active. Skip if no VPN client is installed. |
+| 10 | Monitor Only | Mode Monitor Only. Repeat row 1. | Recommends only; never switches. |
+
+Record the date and outcome per row. Verification on macOS 14 and 15 needs additional hosts.
+
 ## v0.2.0 release checklist
 
 Rebuild, quit any running SwitchNET and reopen `.build/SwitchNET.app` for live monitoring. Use a pinned Apple Development identity so permissions persist across builds.

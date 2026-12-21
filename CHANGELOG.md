@@ -4,11 +4,12 @@
 
 - Add switching modes in Settings › General: Monitor Only (default), Stay Connected and Automatic. Stay Connected switches on its own only when the current connection is weak (below −67 dBm); Automatic also acts on upgrade recommendations. Both use the manual switching join path, need stored copies of both networks, and stop for a VPN, sleep or a switch in progress.
 - Limit automatic switching to 3 attempts in 30 minutes, on top of the existing switch and failure cooldowns. A failed switch rejoins the previous network.
+- Hold automatic switching for 5 minutes after the network changes outside SwitchNET, whether you chose it in macOS or macOS joined it on its own, and after a Switch button switch. Reconnecting to the same network after a drop or wake does not count.
 - Pause automatic switching from the menu bar for 15 minutes, 1 hour, 4 hours or until resumed. The pause survives relaunch.
 - Keep the menu bar popover attached to its icon when its contents change size, and close it reliably on a click in another app or on the icon, including after the Pause menu has been open.
 - Record mode changes, pauses and automatic switches in Connection History, and send a notification after an automatic switch when notifications are on.
 
-## Unreleased · v0.3.0
+## v0.3.0 · 2026-12-21
 
 - Complete stability checks on strong links. SwitchNET scans every 10 seconds while it checks a candidate, and keeps scan results until the next regular scan. Previously a strong link scanned every 60 seconds while results expired after 20, so a check restarted forever and no recommendation appeared.
 - Log each evaluation scan's current link and candidate signal at the info level, without network names.

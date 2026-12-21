@@ -344,6 +344,12 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
     /// Why the last recommendation was not acted on automatically, for the menu bar.
     private(set) var automaticHold: AutomaticSwitching.Hold?
     @ObservationIgnored private var automaticAttempts: [Date] = []
+    /// The last connected network, to notice changes SwitchNET did not make.
+    @ObservationIgnored private var lastNetwork: NetworkID?
+    /// The network SwitchNET's last automatic join left the Mac on, so that change isn't taken as the user's.
+    @ObservationIgnored private var ownJoin: NetworkID?
+    /// When the network last changed outside SwitchNET (the user in macOS, or macOS on its own) or by a Switch button.
+    @ObservationIgnored private var userChoiceAt: Date?
     @ObservationIgnored private var resumeTask: Task<Void, Never>?
 
     var isPaused: Bool { pausedUntil.map { $0 > .now } ?? false }
@@ -377,11 +383,21 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
         }
     }
 
+    /// A move from one network to another that SwitchNET's automatic switching did not make counts as a switch made
+    /// outside SwitchNET, including macOS joining another network after a drop.
+    /// Reconnecting to the same network after a drop or wake is not.
+    private func noteNetworkChange() {
+        guard let network = link.network, network != lastNetwork else { return }
+        if lastNetwork != nil, network != ownJoin { userChoiceAt = .now }
+        lastNetwork = network
+        ownJoin = nil
+    }
+
     /// Acts on the current recommendation when the mode allows it and every safeguard passes.
     private func considerAutomaticSwitch() {
         let result = AutomaticSwitching.check(
             mode: switchingMode, decision: decision, currentRSSI: link.signal.rssi, policy: policy,
-            pausedUntil: pausedUntil, attempts: automaticAttempts, now: .now,
+            pausedUntil: pausedUntil, attempts: automaticAttempts, userChoiceAt: userChoiceAt, now: .now,
             eligibility: { [unowned self] candidate in
                 ManualSwitching.check(enabled: !mock, previous: link.network, candidate: candidate,
                                       stored: credentialStorage.storedNetworks, policy: policy, vpnStatus: vpnStatus,
@@ -400,8 +416,13 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
     private func performSwitch(to candidate: NetworkID, automatic: Bool) {
         manualSwitchResult = nil
         switchPending = true
+        let previous = link.network
         Task {
             let run = await join(candidate, source: .storedCopy)
+            if case .finished(let result) = run {
+                if case .accepted = result.outcome { ownJoin = candidate } else { ownJoin = previous }
+                if !automatic, case .accepted = result.outcome { userChoiceAt = .now }
+            }
             switchPending = false
             let message: String
             var succeeded = false
@@ -582,6 +603,7 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
             lastScanAttempt = .distantPast
         }
 
+        noteNetworkChange()
         let updated = engine.evaluate(NetworkSnapshot(link: link, identifiersAvailable: authorized, date: .now),
                                       freshScan: scan, policy: policy,
                                       profiles: history.snapshot.performanceProfiles ?? PerformanceProfiles(),
