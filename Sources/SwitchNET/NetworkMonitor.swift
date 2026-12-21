@@ -321,7 +321,7 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
         didSet { defaults.set(manualSwitchingEnabled, forKey: "manualSwitching") }
     }
     /// The last menu bar switch, shown in the popover until the next decision.
-    private(set) var manualSwitchResult: (candidate: NetworkID, message: String, succeeded: Bool)?
+    private(set) var manualSwitchResult: (candidate: NetworkID, message: String, succeeded: Bool, hotspot: Bool)?
     /// Set from the click until the switch finishes, including any wait for a scan in progress.
     private(set) var switchPending = false
 
@@ -465,6 +465,7 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
         manualSwitchResult = nil
         switchPending = true
         let previous = link.network
+        let joiningHotspot = hotspots.contains(candidate)
         Task {
             let run = await join(candidate, source: .storedCopy, allowDisconnected: allowDisconnected)
             if case .finished(let result) = run {
@@ -472,7 +473,7 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
                 if !automatic, case .accepted = result.outcome { userChoiceAt = .now }
             }
             switchPending = false
-            let message: String
+            var message: String
             var succeeded = false
             switch run {
             case .notReady(let report):
@@ -486,9 +487,11 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
                 } else {
                     if case .failed = result.outcome { engine.lastFailure[candidate] = .now }
                     message = "Switch to \(candidate.name) did not complete: \(AssociationExperimentText.outcome(result.outcome))."
+                    // Phones stop broadcasting a hotspot soon after the last device leaves, and apps can't wake it.
+                    if joiningHotspot { message += " If the phone stopped broadcasting, choose it in Wi-Fi Settings or open Personal Hotspot on it and try again." }
                 }
             }
-            manualSwitchResult = (candidate, message, succeeded)
+            manualSwitchResult = (candidate, message, succeeded, joiningHotspot)
             record(automatic ? .automaticSwitch : .manualSwitch, message)
             if automatic { recommendationNotifications.announceAutomaticSwitch(message, succeeded: succeeded) }
             try? await Task.sleep(for: .seconds(60))

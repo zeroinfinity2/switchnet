@@ -234,6 +234,14 @@ struct QuickLookPopover: View {
                 .font(.callout)
                 .foregroundStyle(result.succeeded ? Color.secondary : Color.orange)
                 .fixedSize(horizontal: false, vertical: true)
+            if result.hotspot, !result.succeeded {
+                // macOS lists the phone there and can wake it over Bluetooth; apps cannot.
+                Button("Open Wi-Fi Settings") {
+                    NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.wifi-settings-extension")!)
+                }
+                .controlSize(.small)
+                .help("Choose your phone under Personal Hotspot to wake it and connect.")
+            }
         } else if let hotspot = model.hotspotOffer {
             VStack(alignment: .leading, spacing: 6) {
                 Label("Join personal hotspot \(hotspot.name)? It uses cellular data.", systemImage: "personalhotspot")
