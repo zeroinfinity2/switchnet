@@ -206,6 +206,7 @@ struct QuickLookPopover: View {
         if model.switchingMode != .monitorOnly, !model.mock {
             if model.isPaused {
                 Button("Resume") { model.resumeAutomaticSwitching() }
+                    .buttonStyle(.borderless)
                     .controlSize(.small)
             } else {
                 Menu("Pause") {

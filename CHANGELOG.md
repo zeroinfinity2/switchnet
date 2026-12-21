@@ -5,6 +5,7 @@
 - Add switching modes in Settings › General: Monitor Only (default), Stay Connected and Automatic. Stay Connected switches on its own only when the current connection is weak (below −67 dBm); Automatic also acts on upgrade recommendations. Both use the manual switching join path, need stored copies of both networks, and stop for a VPN, sleep or a switch in progress.
 - Limit automatic switching to 3 attempts in 30 minutes, on top of the existing switch and failure cooldowns. A failed switch rejoins the previous network.
 - Pause automatic switching from the menu bar for 15 minutes, 1 hour, 4 hours or until resumed. The pause survives relaunch.
+- Keep the menu bar popover attached to its icon when its contents change size, and close it reliably on a click in another app or on the icon, including after the Pause menu has been open.
 - Record mode changes, pauses and automatic switches in Connection History, and send a notification after an automatic switch when notifications are on.
 
 ## Unreleased · v0.3.0

@@ -20,9 +20,12 @@ struct SwitchNETApp {
 }
 
 @MainActor
-final class MenuBarController: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
+final class MenuBarController: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate, NSPopoverDelegate {
     private let status = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private let popover = NSPopover()
+    /// Closes the popover on a click in another app. Transient behavior alone can miss it after a menu
+    /// inside the popover has taken focus.
+    private var outsideClickMonitor: Any?
     private var settings: NSWindow?
     private var history: NSWindow?
     private let model: NetworkMonitor
@@ -42,10 +45,15 @@ final class MenuBarController: NSObject, NSApplicationDelegate, UNUserNotificati
             button.action = #selector(togglePopover)
         }
         popover.behavior = .transient
-        popover.contentViewController = NSHostingController(rootView: QuickLookPopover(
+        popover.delegate = self
+        let content = NSHostingController(rootView: QuickLookPopover(
             model: model, settings: { [weak self] in self?.showSettings() },
             history: { [weak self] in self?.showHistory() }
         ))
+        // Report size changes to the popover, which resizes around its anchor. Without this the hosting view
+        // resizes the window from its bottom edge, so a shrinking list left the popover hanging below the menu bar.
+        content.sizingOptions = [.preferredContentSize]
+        popover.contentViewController = content
         model.onStatusChange = { [weak self] in self?.updateStatus() }
         let notifications = NSWorkspace.shared.notificationCenter
         notifications.addObserver(self, selector: #selector(sleep), name: NSWorkspace.willSleepNotification, object: nil)
@@ -95,11 +103,31 @@ final class MenuBarController: NSObject, NSApplicationDelegate, UNUserNotificati
     @objc private func togglePopover() {
         guard let button = status.button else { return }
         if popover.isShown {
-            popover.performClose(nil)
+            closePopover()
         } else {
+            popover.contentViewController?.view.layoutSubtreeIfNeeded()
             popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
             popover.contentViewController?.view.window?.makeKey()
+            outsideClickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
+                MainActor.assumeIsolated { self?.closePopover() }
+            }
         }
+    }
+
+    /// `performClose` can be refused while the popover is animating or a menu is tracking; `close` cannot.
+    private func closePopover() {
+        popover.performClose(nil)
+        if popover.isShown { popover.close() }
+        removeOutsideClickMonitor()
+    }
+
+    private func removeOutsideClickMonitor() {
+        if let outsideClickMonitor { NSEvent.removeMonitor(outsideClickMonitor) }
+        outsideClickMonitor = nil
+    }
+
+    nonisolated func popoverDidClose(_ notification: Notification) {
+        MainActor.assumeIsolated { removeOutsideClickMonitor() }
     }
 
     private func updateStatus() {
@@ -171,7 +199,7 @@ final class MenuBarController: NSObject, NSApplicationDelegate, UNUserNotificati
     }
 
     private func show(_ window: NSWindow?) {
-        popover.performClose(nil)
+        closePopover()
         NSApp.activate(ignoringOtherApps: true)
         window?.makeKeyAndOrderFront(nil)
     }
