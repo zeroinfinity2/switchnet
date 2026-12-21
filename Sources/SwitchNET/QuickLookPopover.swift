@@ -223,6 +223,15 @@ struct QuickLookPopover: View {
         }
     }
 
+    /// macOS lists a sleeping phone hotspot there and can wake it over Bluetooth; apps cannot.
+    private var wifiSettingsButton: some View {
+        Button("Open Wi-Fi Settings") {
+            NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.wifi-settings-extension")!)
+        }
+        .controlSize(.small)
+        .help("Choose your phone under Personal Hotspot to wake it and connect.")
+    }
+
     @ViewBuilder private var switchControl: some View {
         if model.associationRunning || model.switchPending {
             HStack(spacing: 6) {
@@ -234,14 +243,7 @@ struct QuickLookPopover: View {
                 .font(.callout)
                 .foregroundStyle(result.succeeded ? Color.secondary : Color.orange)
                 .fixedSize(horizontal: false, vertical: true)
-            if result.hotspot, !result.succeeded {
-                // macOS lists the phone there and can wake it over Bluetooth; apps cannot.
-                Button("Open Wi-Fi Settings") {
-                    NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.wifi-settings-extension")!)
-                }
-                .controlSize(.small)
-                .help("Choose your phone under Personal Hotspot to wake it and connect.")
-            }
+            if result.hotspot, !result.succeeded { wifiSettingsButton }
         } else if let hotspot = model.hotspotOffer {
             VStack(alignment: .leading, spacing: 6) {
                 Label("Join personal hotspot \(hotspot.name)? It uses cellular data.", systemImage: "personalhotspot")
@@ -276,6 +278,13 @@ struct QuickLookPopover: View {
                             .help("Joins this network once using its SwitchNET stored copy. If it fails, SwitchNET rejoins the current network.")
                     }
                 }
+            }
+        } else if model.link.state == .disconnected, model.known.isEmpty, !model.mock {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("No saved network is visible. A phone hotspot that stopped broadcasting appears in Wi-Fi Settings.")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                wifiSettingsButton
             }
         }
     }
