@@ -1,19 +1,36 @@
 # SwitchNET
 
-SwitchNET: Network Enhancement Tool is a native macOS menu bar app that watches your Wi-Fi, compares the saved networks around you and helps you stay on the best one. It can recommend, ask or switch, as you choose.
+**SwitchNET: Network Enhancement Tool** is a macOS menu bar app that keeps your Mac on the best Wi-Fi network it knows. It watches your connection, compares the saved networks around you, and recommends, asks or switches, as you choose.
 
-## Install
+- Explains every recommendation: signal, link speed and history, not signal strength alone.
+- Three modes: **Monitor Only** (default), **Stay Connected** and **Automatic**.
+- Recognizes iPhone and Android personal hotspots and always asks before joining one.
+- Keeps everything on your Mac. No accounts, analytics or network traffic beyond optional checks you turn on.
 
-SwitchNET needs macOS 14 or later on Apple Silicon, Swift 6 and a recent macOS SDK (Swift 6.3.3 and the macOS 26.5 SDK were used).
+Requires macOS 14 or later on an Apple Silicon Mac.
+
+## Download and install
+
+1. Download **SwitchNET-1.0.0.dmg** from the [latest release](https://github.com/zeroinfinity2/switchnet/releases/latest).
+2. Open it and drag **SwitchNET** onto **Applications**.
+3. Open SwitchNET from Applications. macOS blocks it the first time because it isn't notarized by Apple. Open **System Settings › Privacy & Security**, scroll down and choose **Open Anyway** next to SwitchNET, then confirm. This is needed only once.
+4. Click the arrows in the menu bar and choose **Allow Wi-Fi Identification**. macOS requires Location Services for apps to read Wi-Fi network names; SwitchNET does not use your location.
+
+To update, quit SwitchNET and drag the new version over the old one.
+
+## Build from source
+
+You need Swift 6 and a recent macOS SDK (Xcode or the Command Line Tools).
 
 ```sh
+git clone https://github.com/zeroinfinity2/switchnet.git
+cd switchnet
 ./scripts/test.sh
 ./scripts/build-app.sh
 ditto .build/SwitchNET.app /Applications/SwitchNET.app
-open /Applications/SwitchNET.app
 ```
 
-Run SwitchNET from Applications rather than the build folder, so **Launch at login** and macOS permissions point to a copy that stays put. Quit it before copying a new build over it. Choose **Allow Wi-Fi Identification** in the menu once: macOS ties network names to Location Services. To try it without touching Wi-Fi, run `open .build/SwitchNET.app --args --mock`.
+`./scripts/package.sh` builds the release disk image. To try the app without touching Wi-Fi, run `open .build/SwitchNET.app --args --mock`.
 
 ## Use
 
@@ -74,6 +91,10 @@ In **Settings → Networks**, expand a saved network to set its priority, mark i
 To receive an alert for a new recommendation, enable **Recommendation notifications** under **Settings → General** and approve macOS notifications when asked. SwitchNET limits alerts to one every 30 minutes across launches. The notification omits network names. Click it to open Connection History.
 
 Use **Send Test Notification** in General to check delivery. The test uses its own notification and leaves the recommendation cooldown intact. You can also launch a closed app with `open .build/SwitchNET.app --args --test-notification` to send a test and open Settings.
+
+## Credits
+
+Created by zeroinfinity2. Dedicated to Meghan, my moon and stars.
 
 ## Project notes
 
