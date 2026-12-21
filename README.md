@@ -96,6 +96,8 @@ Use **Send Test Notification** in General to check delivery. The test uses its o
 
 Created by zeroinfinity2. Dedicated to Meghan, my moon and stars.
 
+Released under the [MIT License](LICENSE).
+
 ## Project notes
 
 - [Roadmap](ROADMAP.md)
