@@ -1,6 +1,6 @@
 # Changelog
 
-## v1.0.0 · Unreleased
+## v1.0.0 · 2026-12-21
 
 - Set the app version to 1.0.0; builds previously reported 0.1.0.
 - Rebrand the interface as SwitchNET: Network Enhancement Tool. The menu bar and app icon use two opposing arrows; the menu bar still shows Wi-Fi off, a weak signal and sleep.
