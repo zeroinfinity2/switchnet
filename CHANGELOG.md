@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v1.2.0 · 2026-12-21
 
 - Show signal strength in the menu as a level meter: a bar that fills from red through orange to green, leaving a short fading trail when the signal drops.
 
