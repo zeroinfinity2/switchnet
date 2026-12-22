@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v1.1.0 · 2026-12-21
 
 - Give passwords their own Settings section that lists every network and whether its password is saved. Change Password… replaces a saved one in a single step.
 - Offer Add Password… in the menu next to networks that need one, where the Switch button used to be missing without explanation. After a switch fails because of a wrong password, the menu offers Change Password….
