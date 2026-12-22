@@ -44,7 +44,7 @@ struct SwitchingEngineTests {
         var engine = SwitchingEngine()
         for time in [0.0, 10, 20] {
             #expect(engine.evaluate(snapshot(time), freshScan: scan(-69), policy: policy, profiles: profiles) ==
-                .stay("No eligible saved network has enough evidence of better performance."))
+                .stay("Your signal is weak, but no saved network nearby is clearly better."))
         }
     }
 
@@ -58,14 +58,14 @@ struct SwitchingEngineTests {
     @Test func healthyCurrentLinkStaysConnected() {
         var engine = SwitchingEngine()
         #expect(engine.evaluate(snapshot(0, rssi: -55, rate: 1_000), freshScan: scan(-40), policy: policy, profiles: profiles) ==
-            .stay("Current connection has a healthy signal. No verified performance advantage."))
+            .stay("You’re on a good connection. Nothing nearby is clearly better."))
     }
 
     @Test func currentSignalIsSmoothed() {
         var engine = SwitchingEngine()
         _ = engine.evaluate(snapshot(0, rssi: -55, rate: 1_000), policy: policy, profiles: profiles)
         #expect(engine.evaluate(snapshot(5, rssi: -75, rate: 1_000), freshScan: scan(-40), policy: policy, profiles: profiles) ==
-            .stay("Current connection has a healthy signal. No verified performance advantage."))
+            .stay("You’re on a good connection. Nothing nearby is clearly better."))
     }
 
     @Test func duplicateTimestampAndChangingAccessPointsCannotEstablishStability() {
@@ -99,7 +99,7 @@ struct SwitchingEngineTests {
         var engine = SwitchingEngine()
         engine.lastSuccessfulSwitch = origin
         #expect(engine.evaluate(snapshot(5), freshScan: scan(), policy: policy, profiles: profiles) ==
-            .stay("Switching cooldown active."))
+            .stay("You just switched. Giving the connection a minute to settle."))
         _ = engine.evaluate(snapshot(10, state: .disconnected), freshScan: scan(), policy: policy, profiles: profiles)
         #expect(engine.evaluate(snapshot(20, state: .disconnected), freshScan: scan(), policy: policy, profiles: profiles) ==
             .recommend(alternative, improvement: nil))
@@ -110,7 +110,7 @@ struct SwitchingEngineTests {
         engine.lastFailure[alternative] = origin
         _ = engine.evaluate(snapshot(0), freshScan: scan(), policy: policy, profiles: profiles)
         #expect(engine.evaluate(snapshot(10), freshScan: scan(), policy: policy, profiles: profiles) ==
-            .stay("No eligible saved network has enough evidence of better performance."))
+            .stay("Your signal is weak, but no saved network nearby is clearly better."))
         _ = engine.evaluate(snapshot(120), freshScan: scan(), policy: policy, profiles: profiles)
         #expect(engine.evaluate(snapshot(130), freshScan: scan(), policy: policy, profiles: profiles) ==
             .recommend(alternative, improvement: 20, basis: .phyRate))
@@ -122,10 +122,10 @@ struct SwitchingEngineTests {
         _ = engine.evaluate(snapshot(0), freshScan: scan(), policy: policy, profiles: profiles)
         policy.excluded.insert(alternative)
         #expect(engine.evaluate(snapshot(10), freshScan: scan(), policy: policy, profiles: profiles) ==
-            .stay("No eligible saved network has enough evidence of better performance."))
+            .stay("Your signal is weak, but no saved network nearby is clearly better."))
         policy.excluded.removeAll()
         #expect(engine.evaluate(snapshot(20), freshScan: scan(known: false), policy: policy, profiles: profiles) ==
-            .stay("No eligible saved network has enough evidence of better performance."))
+            .stay("Your signal is weak, but no saved network nearby is clearly better."))
     }
 
     @Test func manualChangeAllowsNewConnectionToSettle() {
@@ -133,7 +133,7 @@ struct SwitchingEngineTests {
         _ = engine.evaluate(snapshot(0), freshScan: scan(), policy: policy, profiles: profiles)
         let other = NetworkID(ssid: Data("Manual".utf8), security: 4)
         #expect(engine.evaluate(snapshot(10, network: other), freshScan: scan(), policy: policy, profiles: profiles) ==
-            .stay("The connection changed. Allowing it time to settle."))
+            .stay("Your network changed. Giving the connection a minute to settle."))
     }
 
     @Test func wifiOffAndPermissionLossClearEvidence() {
@@ -142,14 +142,14 @@ struct SwitchingEngineTests {
         #expect(engine.evaluate(snapshot(5, state: .disabled), policy: policy, profiles: profiles) == .waiting("Wi-Fi is off."))
         #expect(engine.evaluate(snapshot(10), freshScan: scan(), policy: policy, profiles: profiles) == .evaluating(alternative, 1))
         #expect(engine.evaluate(snapshot(15, authorized: false), policy: policy, profiles: profiles) ==
-            .waiting("Waiting for macOS to provide Wi-Fi identifiers."))
+            .waiting("SwitchNET can’t see network names yet."))
         #expect(engine.evaluate(snapshot(20), freshScan: scan(), policy: policy, profiles: profiles) == .evaluating(alternative, 1))
     }
 
     @Test func redactedBssidCannotConfirmStability() {
         var engine = SwitchingEngine()
         #expect(engine.evaluate(snapshot(0), freshScan: scan(bssid: nil), policy: policy, profiles: profiles) ==
-            .waiting("Access point identifiers are unavailable for stability checks."))
+            .waiting("Waiting for details about nearby networks."))
     }
 
     @Test func sleepInvalidationRequiresFreshEvidenceAfterWake() {

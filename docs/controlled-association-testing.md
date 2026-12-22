@@ -22,7 +22,7 @@ Apple documents `associate(to:password:)` as synchronous and requiring a passphr
 
 ### Opt-in stored copy
 
-Use Settings → Networks → Passwords for switching to import one approved saved personal network from the selected domain. Confirm persistence and any macOS authorization, then Verify Stored Access twice. Quit and relaunch the signed app and verify again. Remove the copy and confirm it disappears while the original saved Wi-Fi profile remains. Keychain locks, a changed app identity and OS policy can still require interaction. The stored copy is separate from the read-and-discard experiment below and does not enable association. See [credential storage](credential-storage.md) for synthetic test results, cancellation behavior and remaining checks.
+Use Settings → Passwords to import one approved saved personal network from the selected domain. Confirm persistence and any macOS authorization, then choose Check Saved Password twice. Quit and relaunch the signed app and verify again. Remove the copy and confirm it disappears while the original saved Wi-Fi profile remains. Keychain locks, a changed app identity and OS policy can still require interaction. The stored copy is separate from the read-and-discard experiment below and does not enable association. See [credential storage](credential-storage.md) for synthetic test results, cancellation behavior and remaining checks.
 
 ### Saved credential experiment
 

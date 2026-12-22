@@ -21,7 +21,7 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
     private(set) var link = Link(state: .unavailable)
     private(set) var nearbyAccessPoints: [Candidate] = []
     private(set) var savedProfiles: Set<NetworkID> = []
-    private(set) var decision: Decision = .waiting("Waiting for Wi-Fi data.") {
+    private(set) var decision: Decision = .waiting("Checking your Wi-Fi…") {
         didSet { recommendationNotifications.observe(decision) }
     }
     private(set) var scanError: String?
@@ -39,7 +39,7 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
             engine.invalidateScan()
             connectivity.invalidate()
             if loop != nil && !sleeping {
-                decision = .waiting("Refreshing recommendations for the updated settings.")
+                decision = .waiting("Updating for your new settings…")
                 scanNow()
             }
         }
@@ -192,7 +192,8 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
 
     var stateIcon: String {
         if sleeping { return "pause.circle" }
-        if scanError != nil || link.state == .disabled { return "wifi.slash" }
+        // A failed scan says nothing about the connection, which can be fine.
+        if link.state == .disabled || link.state == .unavailable { return "wifi.slash" }
         if let rssi = link.signal.rssi, link.state == .connected {
             return Double(rssi) < policy.weakThreshold ? "wifi.exclamationmark" : "arrow.left.arrow.right"
         }
@@ -264,7 +265,7 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
         nearbyAccessPoints = []
         savedProfiles = []
         lastScanAttempt = .distantPast
-        decision = .waiting(value ? "Monitoring suspended during sleep." : "Refreshing after wake.")
+        decision = .waiting(value ? "Paused while your Mac sleeps." : "Checking your Wi-Fi after waking up…")
         record(value ? .sleep : .wake, decision.explanation)
         onStatusChange?()
         if !sleeping { scanNow() }
@@ -321,7 +322,7 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
         didSet { defaults.set(manualSwitchingEnabled, forKey: "manualSwitching") }
     }
     /// The last menu bar switch, shown in the popover until the next decision.
-    private(set) var manualSwitchResult: (candidate: NetworkID, message: String, succeeded: Bool, hotspot: Bool)?
+    private(set) var manualSwitchResult: (candidate: NetworkID, message: String, succeeded: Bool, hotspot: Bool, wrongPassword: Bool)?
     /// Set from the click until the switch finishes, including any wait for a scan in progress.
     private(set) var switchPending = false
 
@@ -387,7 +388,7 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
         declinedHotspots[candidate] = .now
         hotspotOffer = nil
         recommendationNotifications.withdrawHotspotQuestion()
-        record(.manualSwitch, "Declined joining a personal hotspot for 30 minutes.")
+        record(.manualSwitch, "You chose not to join a personal hotspot. SwitchNET won’t ask again for 30 minutes.")
     }
 
     private func updateHotspotOffer() {
@@ -483,6 +484,8 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
             }
             switchPending = false
             var message: String
+            var detail = ""
+            var wrongPassword = false
             var succeeded = false
             var joinRan = true
             switch run {
@@ -490,8 +493,8 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
                 joinRan = false
                 // Nothing was joined, so this doesn't use up an attempt. Wait out the failure cooldown before rechecking.
                 if automatic { engine.lastFailure[candidate] = .now }
-                message = report?.issues.first.map { "Not switched: \($0.rawValue.lowercased())." }
-                    ?? "Not switched: monitoring was busy. Try again."
+                message = "Didn’t switch to \(candidate.name) because "
+                    + (report?.issues.first?.plainReason ?? "SwitchNET was busy. Try again in a moment") + "."
             case .finished(let result):
                 if case .accepted = result.outcome {
                     succeeded = true
@@ -499,13 +502,16 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
                     message = automatic ? "Switched automatically to \(candidate.name)." : "Switched to \(candidate.name)."
                 } else {
                     if case .failed = result.outcome { engine.lastFailure[candidate] = .now }
-                    message = "Switch to \(candidate.name) did not complete: \(AssociationExperimentText.outcome(result.outcome))."
+                    message = SwitchFailureText.message(result.outcome, network: candidate.name) ?? ""
+                    wrongPassword = SwitchFailureText.suggestsWrongPassword(result.outcome)
+                    detail = SwitchFailureText.code(result.outcome).map { " (Error \($0))" } ?? ""
+                    logger.error("Switch did not complete: \(AssociationExperimentText.outcome(result.outcome), privacy: .public)")
                     // Phones stop broadcasting a hotspot soon after the last device leaves, and apps can't wake it.
-                    if joiningHotspot { message += " If the phone stopped broadcasting, choose it in Wi-Fi Settings or open Personal Hotspot on it and try again." }
+                    if joiningHotspot { message += " If your phone’s hotspot went to sleep, choose it in Wi-Fi Settings to wake it." }
                 }
             }
-            manualSwitchResult = (candidate, message, succeeded, joiningHotspot)
-            record(automatic ? .automaticSwitch : .manualSwitch, message)
+            manualSwitchResult = (candidate, message, succeeded, joiningHotspot, wrongPassword)
+            record(automatic ? .automaticSwitch : .manualSwitch, message + detail)
             if automatic, joinRan { recommendationNotifications.announceAutomaticSwitch(message, succeeded: succeeded) }
             try? await Task.sleep(for: .seconds(60))
             if manualSwitchResult?.message == message { manualSwitchResult = nil }
@@ -583,7 +589,7 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
             savedProfiles = []
             if !authorized {
                 link = Link(state: link.state, signal: link.signal, rate: link.rate)
-                decision = .waiting("Waiting for macOS to provide Wi-Fi identifiers.")
+                decision = .waiting("SwitchNET can’t see network names yet.")
             }
             onStatusChange?()
             scanNow()
@@ -608,7 +614,7 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
             vpnGeneration += 1
             connectivity.invalidate()
             schedule.restart(at: .now)
-            decision = .waiting("Refreshing VPN status.")
+            decision = .waiting("Checking your VPN…")
             record(.vpnChanged, vpn.label + ".")
         }
         let updatedLink = authorized ? sample : Link(state: sample.state, signal: sample.signal, rate: sample.rate)
@@ -649,7 +655,7 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
                     nearbyAccessPoints = result.nearby.filter {
                         result.known.contains($0.network) && $0.network.ssid != link.network?.ssid
                     }
-                    if scanError != nil { record(.scanRecovered, "Wi-Fi scans resumed.") }
+                    if scanError != nil { record(.scanRecovered, "Looking for nearby networks again.") }
                     scanError = nil
                     if logging == .detailed {
                         logger.info("Wi-Fi scan completed with \(result.known.count) saved profiles and \(self.known.count) nearby alternatives.")
@@ -658,8 +664,8 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
                     guard token == generation else { return }
                     let error = error as NSError
                     logger.error("Wi-Fi scan failed (\(error.domain, privacy: .public), \(error.code))")
-                    if scanError == nil { record(.scanFailed, "Wi-Fi scan or saved profile lookup failed.") }
-                    scanError = "Wi-Fi scan or saved profile lookup failed."
+                    if scanError == nil { record(.scanFailed, "Couldn’t look for nearby networks.") }
+                    scanError = "Couldn’t look for nearby networks. Trying again shortly."
                     nearbyAccessPoints = []
                     savedProfiles = []
                     engine.invalidateScan()
@@ -731,7 +737,7 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
         let routineConnect = previous.state == .unavailable && status.state == .configured
         let routineDisconnect = status.state == .unavailable && !previous.isDegraded
         guard !routineConnect, !routineDisconnect else { return }
-        let summary = status.state == .unavailable ? "Local IP status unavailable." : "Local network: \(status.label)."
+        let summary = status.state == .unavailable ? "No local network connection." : "Local network: \(status.title)."
         history.append(ConnectionHistory.Event(date: .now, kind: .localNetworkChanged, summary: summary,
                                                localNetwork: status))
         if status.isDegraded {

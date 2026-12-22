@@ -49,7 +49,7 @@ import Testing
         for time in [0.0, 10, 20] {
             #expect(engine.evaluate(snapshot(time, on: phone, rssi: -38, hotspot: true), freshScan: scan(home, rssi: -75),
                                     policy: SwitchingPolicy()) ==
-                .stay("Connected to a personal hotspot. No saved Wi-Fi network nearby has a usable signal."))
+                .stay("You’re on a personal hotspot. No saved Wi-Fi network nearby is strong enough."))
         }
     }
 

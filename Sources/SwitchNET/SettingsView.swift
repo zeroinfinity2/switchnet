@@ -4,32 +4,42 @@ import ServiceManagement
 import SwiftUI
 import SwitchNETCore
 
-struct SettingsView: View {
-    private enum Pane: String, CaseIterable, Identifiable {
-        case general = "General"
-        case switching = "Switching"
-        case networks = "Networks"
-        case connectivity = "Connectivity"
-        case advanced = "Advanced"
+enum SettingsPane: String, CaseIterable, Identifiable {
+    case general = "General"
+    case switching = "Switching"
+    case passwords = "Passwords"
+    case networks = "Networks"
+    case connection = "Connection"
+    case advanced = "Advanced"
 
-        var id: Self { self }
+    var id: Self { self }
 
-        var symbol: String {
-            switch self {
-            case .general: "gearshape"
-            case .switching: "arrow.left.arrow.right"
-            case .networks: "wifi"
-            case .connectivity: "globe"
-            case .advanced: "slider.horizontal.3"
-            }
+    var symbol: String {
+        switch self {
+        case .general: "gearshape"
+        case .switching: "arrow.left.arrow.right"
+        case .passwords: "key"
+        case .networks: "wifi"
+        case .connection: "globe"
+        case .advanced: "slider.horizontal.3"
         }
     }
+}
 
+/// Lets the menu bar open Settings at the right place.
+@MainActor @Observable
+final class SettingsNavigation {
+    var pane = SettingsPane.general
+    /// A network whose password entry should open as soon as Passwords appears.
+    var addPasswordFor: NetworkID?
+}
+
+struct SettingsView: View {
     @Bindable var model: NetworkMonitor
+    @Bindable var navigation: SettingsNavigation
     let showHistory: () -> Void
     let exportDiagnostics: () -> Void
 
-    @State private var selection: Pane? = .general
     @AppStorage("developerMode") private var developerMode = false
     @State private var loginStatus: SMAppService.Status = .notRegistered
     @State private var loginError: String?
@@ -40,7 +50,8 @@ struct SettingsView: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            List(Pane.allCases, selection: $selection) { pane in
+            List(SettingsPane.allCases, selection: Binding(get: { navigation.pane },
+                                                              set: { if let pane = $0 { navigation.pane = pane } })) { pane in
                 Label(pane.rawValue, systemImage: pane.symbol)
                     .tag(pane)
             }
@@ -49,18 +60,19 @@ struct SettingsView: View {
             .frame(width: 157)
             Divider()
             Form {
-                switch selection ?? .general {
+                switch navigation.pane {
                 case .general: general
+                case .passwords: NetworkCredentialStorageView(model: model, navigation: navigation)
                 case .switching: switching
                 case .networks: networks
-                case .connectivity: connectivity
+                case .connection: connection
                 case .advanced: advanced
                 }
             }
             .formStyle(.grouped)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .frame(minWidth: 555, idealWidth: 590, minHeight: 310, idealHeight: 350)
+        .frame(minWidth: 580, idealWidth: 640, minHeight: 360, idealHeight: 500)
         .onAppear { refreshSystemSettings() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             refreshSystemSettings()
@@ -69,25 +81,12 @@ struct SettingsView: View {
 
     @ViewBuilder private var general: some View {
         Section("General") {
-            Picker("Switching mode", selection: $model.switchingMode) {
-                ForEach(SwitchingMode.allCases) { Text($0.rawValue).tag($0) }
-            }
-            .disabled(model.mock)
-            Text(model.switchingMode.summary + (model.switchingMode == .monitorOnly ? "" : " At most \(AutomaticSwitching.maximumAttempts) automatic switches in 30 minutes; a failed switch rejoins the current network. You can pause from the menu bar."))
-                .font(.callout)
-                .foregroundStyle(.secondary)
-            Toggle("Manual switching", isOn: $model.manualSwitchingEnabled)
-                .toggleStyle(.switch)
-                .disabled(model.mock)
-            Text("Shows a Switch button in the menu bar when SwitchNET recommends a network. Save the password of each network you switch to under Networks › Passwords for switching, because macOS does not share its saved passwords with apps. Automatic switching also needs the current network's password.")
-                .font(.callout)
-                .foregroundStyle(.secondary)
-            Picker("Menu bar", selection: $model.menuText) {
+            Picker("Show in menu bar", selection: $model.menuText) {
                 Text("Icon only").tag(NetworkMonitor.MenuText.icon)
                 Text("Icon + signal").tag(NetworkMonitor.MenuText.rssi)
                 Text("Icon + network name").tag(NetworkMonitor.MenuText.ssid)
             }
-            Toggle("Launch at login", isOn: Binding(
+            Toggle("Open SwitchNET when you log in", isOn: Binding(
                 get: { loginStatus == .enabled || loginStatus == .requiresApproval },
                 set: { enabled in setLaunchAtLogin(enabled) }
             ))
@@ -95,7 +94,7 @@ struct SettingsView: View {
             .disabled(model.mock)
 
             if model.mock {
-                Text("Launch at login is available in live monitoring.")
+                Text("Not available in the demo.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
             } else if loginStatus == .requiresApproval {
@@ -109,11 +108,14 @@ struct SettingsView: View {
         }
         Section("Notifications") {
             let notifications = model.recommendationNotifications
-            Toggle("Recommendation notifications", isOn: Binding(get: { notifications.enabled }, set: { enabled in
+            Toggle("Notify me about better networks and switches", isOn: Binding(get: { notifications.enabled }, set: { enabled in
                 notifications.setEnabled(enabled)
             }))
             .toggleStyle(.switch)
             .disabled(!notifications.available || notifications.requesting)
+            Text("At most one suggestion every 30 minutes.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
             Button(notifications.sendingTest ? "Sending…" : "Send Test Notification") {
                 notifications.sendTest()
             }
@@ -128,23 +130,62 @@ struct SettingsView: View {
             if notifications.enabled, notifications.permission == .undetermined, !notifications.requesting {
                 Button("Allow Notifications…") { notifications.requestPermission() }
             } else if notifications.enabled, notifications.permission == .blocked {
-                Text("Allow SwitchNET in System Settings → Notifications to receive alerts.")
+                Text("Allow SwitchNET in System Settings › Notifications to receive alerts.")
                     .foregroundStyle(.secondary)
             } else if model.mock {
-                Text("Recommendation notifications are available in live monitoring.")
+                Text("Not available in the demo.")
                     .foregroundStyle(.secondary)
             }
         }
     }
 
     @ViewBuilder private var switching: some View {
-        Section("Recommendations") {
-            Picker("Optimization profile", selection: $model.policy.optimizationProfile) {
-                ForEach(OptimizationProfile.allCases) { Text($0.rawValue).tag($0) }
+        Section("When a better network is nearby") {
+            Picker("When a better network is nearby", selection: $model.switchingMode) {
+                ForEach(SwitchingMode.allCases) { mode in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(mode.rawValue)
+                        Text(mode.summary).font(.callout).foregroundStyle(.secondary)
+                    }
+                    .padding(.vertical, 3)
+                    .tag(mode)
+                }
             }
-            Text(profileEvidence)
+            .pickerStyle(.radioGroup)
+            .labelsHidden()
+            .disabled(model.mock)
+            if model.switchingMode != .monitorOnly, !model.mock, model.credentialStorage.storedNetworks.count < 2 {
+                Label("SwitchNET can’t switch for you until at least two networks have saved passwords.",
+                      systemImage: "exclamationmark.triangle.fill")
+                    .symbolRenderingMode(.multicolor)
+            }
+            if model.switchingMode != .monitorOnly {
+                Text("SwitchNET switches at most \(AutomaticSwitching.maximumAttempts) times in 30 minutes, and goes back if a switch doesn’t work. You can pause it from the menu bar.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        Section("Switching yourself") {
+            Toggle("Show Switch buttons in the menu", isOn: $model.manualSwitchingEnabled)
+                .toggleStyle(.switch)
+                .disabled(model.mock)
+        }
+        Section("Passwords") {
+            LabeledContent("Networks ready for switching", value: "\(model.credentialStorage.storedNetworks.count)")
+            Button("Manage Passwords…") { navigation.pane = .passwords }
+        }
+        Section("What matters most to you") {
+            Picker("Prefer", selection: $model.policy.optimizationProfile) {
+                ForEach(OptimizationProfile.allCases) { Text($0.title).tag($0) }
+            }
+            Text(model.policy.optimizationProfile.summary)
                 .font(.callout)
                 .foregroundStyle(.secondary)
+            if model.policy.optimizationProfile == .latency, !model.automaticChecks.enabled {
+                Text("SwitchNET needs regular connection checks to compare response times.")
+                    .font(.callout)
+                Button("Turn On Connection Checks") { model.automaticChecks.enabled = true }
+            }
         }
         if developerMode {
             Section("Thresholds") {
@@ -157,19 +198,10 @@ struct SettingsView: View {
         }
     }
 
-    private var profileEvidence: String {
-        switch model.policy.optimizationProfile {
-        case .balanced: "Combines PHY rate, gateway TCP timing and signal stability when available."
-        case .bandwidth: "Uses observed PHY rates as evidence of Wi-Fi link performance."
-        case .latency: "Uses previous gateway TCP checks on the same port."
-        case .reliability: "Uses variation in previously observed signal-to-noise ratio."
-        }
-    }
-
     @ViewBuilder private var networks: some View {
-        Section("Saved networks") {
+        Section("Networks saved on this Mac") {
             if model.savedProfiles.isEmpty {
-                Text("Saved profiles appear after a successful scan.")
+                Text("Your networks appear here once SwitchNET has looked for them.")
                     .foregroundStyle(.secondary)
             }
             ForEach(model.savedProfiles.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending },
@@ -177,17 +209,17 @@ struct SettingsView: View {
                 networkSettings(for: network)
             }
         }
-        NetworkCredentialStorageView(model: model)
-        Section("Nearby Wi-Fi performance") {
+        Section("Nearby now") {
             let candidates = model.nearbyAccessPoints.filter { !model.policy.excluded.contains($0.network) }
                 .sorted { ($0.signal.rssi ?? -200) > ($1.signal.rssi ?? -200) }
             if candidates.isEmpty {
-                Text("Estimates appear after a scan finds a saved alternative with recommendations enabled.")
+                Text("None of your other networks are in range.")
                     .foregroundStyle(.secondary)
             } else {
                 let profiles = model.history.snapshot.performanceProfiles ?? PerformanceProfiles()
                 ForEach(Array(candidates.enumerated()), id: \.offset) { _, candidate in
-                    PerformanceEstimateRow(candidate: candidate, profiles: profiles)
+                    PerformanceEstimateRow(candidate: candidate, profiles: profiles,
+                                           weakThreshold: model.policy.weakThreshold, detailed: developerMode)
                 }
             }
         }
@@ -197,28 +229,34 @@ struct SettingsView: View {
         let excluded = model.policy.excluded.contains(network)
         let preference = model.policy.preference(for: network)
         return DisclosureGroup {
-            Toggle("Include in recommendations", isOn: Binding(
+            Toggle("Suggest and switch to this network", isOn: Binding(
                 get: { !model.policy.excluded.contains(network) },
                 set: { included in
                     if included { model.policy.excluded.remove(network) }
                     else { model.policy.excluded.insert(network) }
                 }
             ))
-            .accessibilityLabel("Include \(network.name) in recommendations")
-            Picker("Network use", selection: networkPreference(\.purpose, for: network)) {
+            .accessibilityLabel("Suggest and switch to \(network.name)")
+            Picker("Used for", selection: networkPreference(\.purpose, for: network)) {
                 ForEach(NetworkPreference.Purpose.allCases) { Text($0.rawValue).tag($0) }
             }
-            .help("Recommendations stay within the current network’s use, including after a brief disconnection.")
+            if preference.purpose == .localOnly {
+                Text("For networks without internet, such as a camera or printer. SwitchNET won’t move you between these and your other networks.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
             Picker("Priority", selection: networkPreference(\.priority, for: network)) {
                 ForEach(NetworkPreference.Priority.allCases) { Text($0.rawValue).tag($0) }
             }
-            .help("Priority favors saved networks with comparable performance.")
+            .help("Decides between networks that are about equally good.")
         } label: {
             LabeledContent(network.name) {
                 if excluded {
                     Text("Excluded").foregroundStyle(.secondary)
-                } else {
-                    Text("\(preference.purpose.rawValue) · \(preference.priority.rawValue)")
+                } else if preference != NetworkPreference() {
+                    Text([preference.purpose == .localOnly ? preference.purpose.rawValue : nil,
+                          preference.priority == .normal ? nil : "\(preference.priority.rawValue) priority"]
+                        .compactMap { $0 }.joined(separator: " · "))
                         .foregroundStyle(.secondary)
                 }
             }
@@ -236,49 +274,60 @@ struct SettingsView: View {
         })
     }
 
-    @ViewBuilder private var connectivity: some View {
-        Section("VPN") {
-            LabeledContent("Status", value: model.vpnStatus.label)
-            Picker("When active or uncertain", selection: $model.policy.vpnBehavior) {
-                ForEach(VPNBehavior.allCases) { Text($0.rawValue).tag($0) }
+    @ViewBuilder private var connection: some View {
+        Section("Right now") {
+            LabeledContent("Network", value: model.link.state == .connected ? model.link.network?.name ?? "Connected" : "Not connected")
+            if model.link.state == .connected, let rssi = model.link.signal.rssi {
+                LabeledContent("Signal", value: SignalQuality(rssi: rssi, weakThreshold: model.policy.weakThreshold).rawValue
+                    + (developerMode ? " (\(rssi) dBm)" : ""))
             }
-            Text("A tunnel interface can belong to a VPN or another system service. Detection may miss some VPNs.")
-                .foregroundStyle(.secondary)
-            Text("Pausing holds recommendations, alerts and connectivity checks while Wi-Fi monitoring continues.")
-                .foregroundStyle(.secondary)
-        }
-        Section("Wi-Fi status") {
-            LabeledContent("Route", value: model.path)
-            LabeledContent("Local IP", value: model.localNetwork.label)
+            LabeledContent("Status", value: developerMode ? model.localNetwork.label : model.localNetwork.title)
             if let explanation = model.localNetwork.explanation {
                 Text(explanation).foregroundStyle(.secondary)
             }
-            LabeledContent("Signal-to-noise ratio", value: model.link.signal.snr.map { "\($0) dB" } ?? "Unavailable")
-            if !model.mock {
-                LabeledContent("Location Services", value: model.authorized ? "Allowed" : "Permission needed")
-                if !model.authorized {
-                    Button(model.authorization == .notDetermined ? "Allow Wi-Fi Identification" : "Open Location Settings",
-                           action: model.requestLocation)
-                }
+            if developerMode {
+                LabeledContent("Route", value: model.path)
+                LabeledContent("Signal-to-noise ratio", value: model.link.signal.snr.map { "\($0) dB" } ?? "Unavailable")
+            }
+            if !model.mock, !model.authorized {
+                LabeledContent("Location Services", value: "Needed to see network names")
+                Button(model.authorization == .notDetermined ? "Allow Access…" : "Open Location Settings",
+                       action: model.requestLocation)
             }
         }
-        Section("Wi-Fi gateway check") {
-            Picker("TCP port", selection: $gatewayPort) {
-                Text("443").tag(UInt16(443))
-                Text("80").tag(UInt16(80))
-            }
-            .disabled(model.connectivity.running != nil)
-            Button(model.connectivity.running == .gateway ? "Checking Gateway…" : "Check Gateway") {
+        Section("Check your router") {
+            Button(model.connectivity.running == .gateway ? "Checking…" : "Check Now") {
                 model.checkGateway(port: gatewayPort)
             }
             .disabled(!model.canCheckConnectivity)
+            if developerMode {
+                Picker("TCP port", selection: $gatewayPort) {
+                    Text("443").tag(UInt16(443))
+                    Text("80").tag(UInt16(80))
+                }
+                .disabled(model.connectivity.running != nil)
+            }
             if let result = model.connectivity.gatewayResult {
-                Text(result.summary).foregroundStyle(.secondary)
+                Text(developerMode ? result.summary : result.plainSummary)
                 if let guidance = result.guidance {
                     Text(guidance).foregroundStyle(.secondary)
                 }
             }
         }
+        automaticChecksSection
+        Section("VPN") {
+            LabeledContent("Status", value: model.vpnStatus.label)
+            Picker("While a VPN is on", selection: $model.policy.vpnBehavior) {
+                ForEach(VPNBehavior.allCases) { Text($0.title).tag($0) }
+            }
+            Text("SwitchNET never changes networks while a VPN is on. It can’t recognize every VPN.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+        }
+        if developerMode { endpointSection }
+    }
+
+    @ViewBuilder private var endpointSection: some View {
         Section("HTTPS endpoint check") {
             TextField("Endpoint URL", text: $endpointAddress, prompt: Text("https://example.com"))
                 .disabled(model.connectivity.running != nil)
@@ -298,36 +347,39 @@ struct SettingsView: View {
                 Text(result.summary).foregroundStyle(.secondary)
             }
         }
-        automaticChecksSection
     }
 
     @ViewBuilder private var automaticChecksSection: some View {
-        Section("Automatic checks") {
-            Toggle("Check periodically", isOn: $model.automaticChecks.enabled)
+        Section("Regular checks") {
+            Toggle("Check my connection regularly", isOn: $model.automaticChecks.enabled)
                 .toggleStyle(.switch)
-            Picker("Interval", selection: $model.automaticChecks.intervalMinutes) {
-                ForEach(AutomaticChecks.intervals, id: \.self) { Text("Every \($0) minutes").tag($0) }
+            if model.automaticChecks.enabled {
+                Picker("How often", selection: $model.automaticChecks.intervalMinutes) {
+                    ForEach(AutomaticChecks.intervals, id: \.self) { Text("Every \($0) minutes").tag($0) }
+                }
             }
-            .disabled(!model.automaticChecks.enabled)
-            Picker("Gateway TCP port", selection: $model.automaticChecks.gatewayPort) {
-                Text("443").tag(UInt16(443))
-                Text("80").tag(UInt16(80))
+            // A website set earlier stays visible so it can be removed.
+            if model.automaticChecks.enabled, developerMode || !model.automaticChecks.endpoint.isEmpty {
+                TextField("Also check a website", text: $model.automaticChecks.endpoint, prompt: Text("https://example.com"))
+                if !model.automaticChecks.endpoint.isEmpty, model.automaticChecks.endpointURL == nil {
+                    Text("Enter an address that starts with https://, without a password or question mark. Until then, SwitchNET skips this check.")
+                        .foregroundStyle(.secondary)
+                }
             }
-            .disabled(!model.automaticChecks.enabled)
-            TextField("HTTPS endpoint (optional)", text: $model.automaticChecks.endpoint,
-                      prompt: Text("https://example.com"))
-                .disabled(!model.automaticChecks.enabled)
-            if !model.automaticChecks.endpoint.isEmpty, model.automaticChecks.endpointURL == nil {
-                Text("Enter an HTTPS URL without credentials, query parameters or a fragment. The endpoint check is skipped until then.")
-                    .foregroundStyle(.secondary)
+            if model.automaticChecks.enabled, developerMode {
+                Picker("Gateway TCP port", selection: $model.automaticChecks.gatewayPort) {
+                    Text("443").tag(UInt16(443))
+                    Text("80").tag(UInt16(80))
+                }
             }
-            Text("Sends one gateway connection and, if set, one HEAD request per interval while Wi-Fi is connected. Checks wait 30 seconds after a network change and follow the VPN setting. Gateway timings feed the Latency profile. History records a check only when its outcome changes.")
+            Text("Times how quickly your router responds, so SwitchNET can compare your networks.")
+                .font(.callout)
                 .foregroundStyle(.secondary)
         }
     }
 
     @ViewBuilder private var advanced: some View {
-        Section("Diagnostics") {
+        Section("Help with a problem") {
             if developerMode {
                 Picker("System logging", selection: $model.logging) {
                     ForEach(NetworkMonitor.Logging.allCases) { Text($0.rawValue).tag($0) }
@@ -335,9 +387,14 @@ struct SettingsView: View {
             }
             Button("Export Diagnostics…", action: exportDiagnostics)
                 .disabled(!model.history.isReady)
+            Text("Saves a file you can share when asking for help. It leaves out network names.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
         }
         Section("Connection history") {
-            LabeledContent("Retained measurements", value: model.history.snapshot.measurements.count.formatted())
+            if developerMode {
+                LabeledContent("Retained measurements", value: model.history.snapshot.measurements.count.formatted())
+            }
             Button("Open Connection History…", action: showHistory)
             Button("Clear Connection History…") { confirmingHistoryClear = true }
                 .disabled(!model.history.isReady || (
@@ -350,25 +407,25 @@ struct SettingsView: View {
                         Task { await model.history.clear() }
                     }
                 } message: {
-                    Text("This deletes the retained signal measurements, events and network performance profiles.")
+                    Text("This deletes your signal history, events and what SwitchNET has learned about each network’s speed. It can’t be undone.")
                 }
         }
-        Section("Monitoring") {
-            Button("Restore Monitoring Defaults…") { confirmingReset = true }
-                .confirmationDialog("Restore monitoring defaults?", isPresented: $confirmingReset, titleVisibility: .visible) {
-                    Button("Restore Defaults", role: .destructive) {
+        Section("Start over") {
+            Button("Reset Settings…") { confirmingReset = true }
+                .confirmationDialog("Reset these settings?", isPresented: $confirmingReset, titleVisibility: .visible) {
+                    Button("Reset", role: .destructive) {
                         model.policy = SwitchingPolicy()
                         model.menuText = .icon
                         model.automaticChecks = AutomaticChecks()
                     }
                 } message: {
-                    Text("This resets scan intervals, optimization settings, saved-network preferences, automatic checks and menu bar display.")
+                    Text("This resets what matters most to you, your choices for each network, connection checks, the VPN setting and what the menu bar shows. Your switching mode, passwords and history stay.")
                 }
         }
         Section("Developer") {
             Toggle("Developer mode", isOn: $developerMode)
                 .toggleStyle(.switch)
-            Text("Shows threshold tuning, system logging and the association, credential and simulation test tools.")
+            Text("Shows signal measurements, fine-tuning and test tools.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
         }

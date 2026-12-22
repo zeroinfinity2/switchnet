@@ -76,9 +76,9 @@ public struct LocalNetworkStatus: Codable, Equatable, Sendable {
     public var explanation: String? {
         switch state {
         case .configured: nil
-        case .noRouter: "Local devices may be reachable, but traffic beyond this network has no route."
-        case .selfAssigned: "The network didn’t assign an address. Check the router’s DHCP service."
-        case .noAddress: "Wi-Fi is associated but has no IP configuration yet."
+        case .noRouter: "Devices on this network may work, but the internet won’t."
+        case .selfAssigned: "Your router didn’t give this Mac an address. Try turning Wi-Fi off and on, or restarting the router."
+        case .noAddress: "Your Mac is still waiting for the router."
         case .unavailable: nil
         }
     }

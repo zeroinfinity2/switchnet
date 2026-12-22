@@ -74,7 +74,7 @@ final class NetworkCredentialStorage {
 
     private static func target(of request: StoredCredentialRequest) -> NetworkID? {
         switch request {
-        case let .importFrom(network, _), let .storeEntered(network, _): network
+        case let .importFrom(network, _), let .storeEntered(network, _, _): network
         default: nil
         }
     }

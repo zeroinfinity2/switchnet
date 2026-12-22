@@ -65,6 +65,16 @@ struct MacOSCredentialKeychain {
         }
     }
 
+    /// Changes only the password of an existing copy. The old one stays if this fails.
+    func update(_ network: NetworkID, password: Data) -> StoredCredentialResult {
+        let status = SecItemUpdate(query(network) as CFDictionary, [kSecValueData as String: password] as CFDictionary)
+        switch status {
+        case errSecSuccess: return .stored
+        case errSecItemNotFound: return .absent
+        default: return .storageFailure(status)
+        }
+    }
+
     func verify(_ network: NetworkID) -> StoredCredentialResult {
         autoreleasepool {
             var query = query(network)

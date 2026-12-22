@@ -5,8 +5,10 @@ import SwitchNETCore
 
 struct NetworkCredentialStorageView: View {
     let model: NetworkMonitor
+    @Bindable var navigation: SettingsNavigation
+    /// The network whose password is being entered.
     @State private var network: NetworkID?
-    @State private var domain = CredentialDomain.system
+    @State private var showingText = false
     @State private var pending: StoredCredentialRequest?
     @State private var confirming = false
     @State private var entering = false
@@ -16,71 +18,33 @@ struct NetworkCredentialStorageView: View {
     private var storage: NetworkCredentialStorage { model.credentialStorage }
 
     var body: some View {
-        Section("Passwords for switching") {
-            Text("To switch to a network, SwitchNET needs its own copy of that network's password, because macOS doesn't share saved Wi-Fi passwords with apps. Save one for each network you want SwitchNET to move between. Copies are encrypted in your login Keychain, stay on this Mac and are used only to join that network.")
+        Section("Passwords") {
+            Text("SwitchNET needs a network’s password before it can switch to it. macOS doesn’t share the ones it has saved, so add each one here once.")
+            Label("Encrypted in your Keychain. They never leave this Mac.", systemImage: "lock.fill")
+                .font(.callout)
                 .foregroundStyle(.secondary)
+        }
+        if storage.running || feedback != nil || clipboardNote != nil || cleanupMessage != nil {
+            Section { status }
+        }
+        Section("Your networks") {
             if model.mock {
-                Text("Keychain storage is unavailable in simulation.").foregroundStyle(.secondary)
-            } else {
-                Picker("Network", selection: $network) {
-                    Text("Choose a network").tag(Optional<NetworkID>.none)
-                    ForEach(networks, id: \.self) { network in
-                        Text(storage.storedNetworks.contains(network) ? "\(network.name) · Password saved" : network.name)
-                            .tag(Optional(network))
-                    }
-                }
-                .disabled(storage.running || confirming)
-                if let network {
-                    let saved = storage.storedNetworks.contains(network)
-                    LabeledContent("Password", value: saved ? "Saved for switching" : "Not saved")
-                    if saved {
-                        HStack {
-                            Button("Check Password") { run(.verify(network)) }
-                            Button("Remove Password…") { prepare(.remove(network)) }
-                        }
-                        .disabled(storage.running || model.sleeping)
-                    } else {
-                        Button("Enter Password…") { enteredText = ""; clipboardNote = nil; entering = true }
-                            .disabled(storage.running || model.sleeping || !eligible.contains(network))
-                        LabeledContent("Or import from") {
-                            HStack {
-                                Picker("Keychain", selection: $domain) {
-                                    ForEach(CredentialDomain.allCases) { Text($0.rawValue).tag($0) }
-                                }
-                                .labelsHidden()
-                                .fixedSize()
-                                Button("Import…") { prepare(.importFrom(network, domain)) }
-                            }
-                        }
-                        .disabled(storage.running || confirming || model.credentialAccess.running || model.sleeping
-                                  || !eligible.contains(network))
-                    }
-                }
-                if developerMode {
-                    Button("Refresh Saved Passwords") { run(.list) }
-                        .disabled(storage.running || model.sleeping)
-                }
-                if storage.running {
-                    Text(storage.cancellationRequested ? "Cancellation requested. Finish any macOS dialog to continue." : "Working with Keychain… Respond to any macOS authorization dialog.")
-                        .foregroundStyle(.secondary)
-                    if storage.importing {
-                        Button("Cancel Pending Import") { storage.cancelImport() }
-                            .disabled(storage.cancellationRequested)
-                    }
-                }
-                if let record = storage.record {
-                    Text(message(record.result)).font(.callout)
-                }
-                if let clipboardNote {
-                    Text(clipboardNote).font(.callout).foregroundStyle(.secondary)
-                }
-                if let issue = storage.cleanupIssue, issue.result != storage.record?.result {
-                    Label(message(issue.result), systemImage: "exclamationmark.triangle")
-                        .font(.callout)
-                }
-                Text("Enter Password… is the quickest way: in System Settings › Wi-Fi, choose Copy Password for the network, confirm with Touch ID, then paste it. Import reads the password macOS saved instead, and may ask for your Mac's administrator password once. Only WPA2, WPA/WPA2 and WPA2/WPA3 Personal networks are listed.")
-                    .font(.callout).foregroundStyle(.secondary)
+                Text("Not available in the demo.").foregroundStyle(.secondary)
+            } else if networks.isEmpty {
+                Text("Your networks appear here once SwitchNET has looked for them.").foregroundStyle(.secondary)
             }
+            if !model.mock {
+                ForEach(networks, id: \.self) { row(for: $0) }
+            }
+            if developerMode, !model.mock {
+                Button("Refresh Saved Passwords") { run(.list) }
+                    .disabled(storage.running || model.sleeping)
+            }
+        }
+        Section {
+            Text("Don’t see a network? Connect to it once in macOS first. Networks without a password, and work or school networks that ask for a user name, can’t be added.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
         }
         .confirmationDialog(pendingIsRemoval ? "Remove the saved password?" : "Import the password?",
                             isPresented: $confirming, titleVisibility: .visible,
@@ -94,37 +58,152 @@ struct NetworkCredentialStorageView: View {
         } message: { request in
             switch request {
             case let .importFrom(network, domain):
-                Text("SwitchNET reads the password for \(network.name) from the \(domain.rawValue.lowercased()) and saves an encrypted copy for switching. macOS may ask for your administrator password; SwitchNET never stores it. Your Wi-Fi connection doesn't change.")
+                Text("SwitchNET copies the password for \(network.name) from \(domain == .system ? "this Mac" : "your user keychain"). macOS may ask for the password you use to log in or an administrator’s; SwitchNET never sees it.")
             case let .remove(network):
-                Text("SwitchNET will no longer be able to switch to \(network.name). The network and its password stay saved in macOS.")
+                Text("SwitchNET won’t be able to switch to \(network.name) until you add it again. Your Mac still remembers the network.")
             default: Text("Your Wi-Fi connection stays unchanged.")
             }
         }
         .sheet(isPresented: $entering) { entrySheet }
-        .onAppear { if !model.mock { run(.list) } }
-        .onChange(of: network) { clear() }
-        .onChange(of: domain) { clear() }
+        .onAppear {
+            if !model.mock { run(.list) }
+            openRequestedEntry()
+        }
+        .onChange(of: navigation.addPasswordFor) { openRequestedEntry() }
         .onChange(of: model.policy) { clear() }
         .onChange(of: model.authorization) { clear() }
         .onChange(of: model.sleeping) { clear() }
         .onDisappear { clear() }
     }
 
+    private func row(for network: NetworkID) -> some View {
+        let saved = storage.storedNetworks.contains(network)
+        let blocked = storage.running || confirming || model.sleeping
+        return LabeledContent {
+            HStack(spacing: 8) {
+                if saved {
+                    Label("Saved", systemImage: "checkmark.circle.fill")
+                        .foregroundStyle(.secondary)
+                } else {
+                    Button("Add Password…") { enter(network) }
+                        .accessibilityLabel("Add password for \(network.name)")
+                        .disabled(blocked)
+                }
+                Menu {
+                    if saved {
+                        Button("Change Password…") { enter(network) }
+                        Button("Check Saved Password") { run(.verify(network)) }
+                        Button("Remove Password…") { prepare(.remove(network)) }
+                    } else {
+                        Button("Import from This Mac…") { prepare(.importFrom(network, .system)) }
+                            .disabled(model.credentialAccess.running)
+                        // macOS keeps Wi-Fi passwords in the System keychain; the other one is rarely useful.
+                        if developerMode {
+                            Button("Import from User Keychain…") { prepare(.importFrom(network, .user)) }
+                                .disabled(model.credentialAccess.running)
+                        }
+                    }
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                        .accessibilityLabel("More options for \(network.name)")
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .disabled(blocked)
+            }
+        } label: {
+            Text(network.name)
+            if network == model.link.network { Text("Connected now") }
+        }
+    }
+
+    @ViewBuilder private var status: some View {
+        if storage.running {
+            HStack {
+                ProgressView().controlSize(.small)
+                Text(storage.cancellationRequested ? "Cancelling. Close any macOS message to continue."
+                    : "Working… If macOS asks for permission, answer to continue.")
+            }
+            if storage.importing {
+                Button("Cancel") { storage.cancelImport() }
+                    .disabled(storage.cancellationRequested)
+            }
+        }
+        if let feedback { Text(feedback) }
+        if let clipboardNote { Text(clipboardNote).font(.callout).foregroundStyle(.secondary) }
+        if let cleanupMessage {
+            Label(cleanupMessage, systemImage: "exclamationmark.triangle")
+        }
+    }
+
+    /// The last result with its network's name. The routine list on opening isn't news.
+    private var feedback: String? {
+        guard let record = storage.record else { return nil }
+        let network: NetworkID? = switch record.request {
+        case .list: nil
+        case let .importFrom(network, _), let .storeEntered(network, _, _), let .verify(network), let .remove(network): network
+        }
+        guard let network else {
+            if case .networks = record.result, !developerMode { return nil }
+            return message(record.result)
+        }
+        return "\(network.name): \(message(record.result))"
+    }
+
+    private var cleanupMessage: String? {
+        guard let issue = storage.cleanupIssue, issue.result != storage.record?.result else { return nil }
+        return message(issue.result)
+    }
+
+    private func enter(_ network: NetworkID) {
+        clear()
+        self.network = network
+        enteredText = ""
+        clipboardNote = nil
+        showingText = false
+        entering = true
+    }
+
+    /// Opens entry for the network chosen in the menu bar.
+    private func openRequestedEntry() {
+        guard let requested = navigation.addPasswordFor else { return }
+        navigation.addPasswordFor = nil
+        guard !model.mock, eligible.contains(requested) else { return }
+        enter(requested)
+    }
+
     private var entrySheet: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Enter the password for \(network?.name ?? "this network")").font(.headline)
-            Text("In System Settings › Wi-Fi, click … next to the network, choose Copy Password and confirm with Touch ID. Paste it here. SwitchNET saves it encrypted in your login Keychain and clears the clipboard afterwards.")
-                .font(.callout).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            SecureField("Wi-Fi password", text: $enteredText)
-                .textFieldStyle(.roundedBorder)
-                .onSubmit(saveEntered)
+            Text("Password for \(network?.name ?? "this network")").font(.headline)
+            Text("Type it, or copy it from your Mac:")
+            VStack(alignment: .leading, spacing: 4) {
+                Text("1. Open Wi-Fi Settings.")
+                Text("2. Click the … button next to the network and choose Copy Password.")
+                Text("3. Come back here and paste it.")
+            }
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+            Button("Open Wi-Fi Settings") {
+                NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.wifi-settings-extension")!)
+            }
+            Group {
+                if showingText {
+                    TextField("Wi-Fi password", text: $enteredText)
+                } else {
+                    SecureField("Wi-Fi password", text: $enteredText)
+                }
+            }
+            .textFieldStyle(.roundedBorder)
+            .onSubmit(saveEntered)
+            Toggle("Show password", isOn: $showingText)
+                .toggleStyle(.checkbox)
             if !enteredText.isEmpty, !EnteredCredential.isValidPassphrase(enteredText) {
-                Text("Wi-Fi passwords are 8–63 characters, or 64 hexadecimal digits.")
+                Text("Wi-Fi passwords have at least 8 characters.")
                     .font(.callout).foregroundStyle(.secondary)
             }
-            Text("SwitchNET can't check the password until it switches. A wrong password shows up as a failed switch, and your Mac then goes back to your current network.")
-                .font(.caption).foregroundStyle(.secondary)
+            Text("SwitchNET finds out whether it’s right the first time it switches. If it’s wrong, your Mac goes back to the network you were on.")
+                .font(.callout).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             HStack {
                 Spacer()
@@ -144,12 +223,12 @@ struct NetworkCredentialStorageView: View {
         let text = enteredText
         enteredText = ""
         entering = false
-        run(.storeEntered(network, EnteredCredential(text)))
+        run(.storeEntered(network, EnteredCredential(text), replacing: storage.storedNetworks.contains(network)))
         // Clear the clipboard only if it still holds this password, so unrelated contents survive.
         let pasteboard = NSPasteboard.general
         if pasteboard.string(forType: .string) == text {
             pasteboard.clearContents()
-            clipboardNote = "Clipboard cleared."
+            clipboardNote = "The copied password was cleared from your clipboard."
         }
     }
 
@@ -178,33 +257,33 @@ struct NetworkCredentialStorageView: View {
         switch result {
         case let .networks(networks): "\(networks.count) saved \(networks.count == 1 ? "password" : "passwords") found."
         case .stored: "Password saved. SwitchNET can now switch to this network."
-        case .alreadyStored: "A password is already saved. Remove it first to save a changed one."
-        case .readable: "The saved password can be read. It's checked for real the next time SwitchNET switches."
+        case .alreadyStored: "A password is already saved. Choose Change Password to replace it."
+        case .readable: "SwitchNET can read the saved password. Whether it’s right shows the next time SwitchNET switches."
         case .removed: "Password removed."
         case .absent: "No saved password found."
-        case .invalidPassword: "That isn't a valid Wi-Fi password. Nothing was stored."
-        case .unknownNetwork: "The saved Wi-Fi profile is no longer available."
-        case .unsupportedNetwork: "SwitchNET can't switch to this network's security type yet, so its password isn't saved."
-        case .excluded: "This network is excluded."
-        case .unavailable: "Keychain storage is unavailable in this environment."
-        case .busy: "Another Keychain operation is still running."
-        case .cancelled: "Import cancelled."
-        case let .storageFailure(status): "The Keychain couldn't save or read the password (OSStatus \(status))."
-        case let .cleanupRequired(status): "Import was cancelled but its saved password couldn't be removed (OSStatus \(status)). Remove it manually."
+        case .invalidPassword: "That can’t be a Wi-Fi password, so it wasn’t saved."
+        case .unknownNetwork: "Your Mac no longer has this network saved."
+        case .unsupportedNetwork: "SwitchNET can’t switch to this type of network yet, so the password wasn’t saved."
+        case .excluded: "You excluded this network in Settings › Networks."
+        case .unavailable: "Passwords can’t be saved right now."
+        case .busy: "Still working on the last request."
+        case .cancelled: "Cancelled. Nothing was saved."
+        case let .storageFailure(status): "Your Keychain couldn’t save or read the password. Try again. (Error \(status))"
+        case let .cleanupRequired(status): "You cancelled, but the password was already saved and couldn’t be removed. Remove it below. (Error \(status))"
         case let .sourceFailure(result): sourceMessage(result)
         }
     }
 
     private func sourceMessage(_ result: CredentialAccessResult) -> String {
         switch result {
-        case .notFound: "No password found in the selected source keychain."
-        case .denied: "macOS denied access to the original password."
-        case .cancelled: "macOS authorization was cancelled."
-        case .interactionUnavailable: "macOS could not request authorization in this context."
-        case .profilesUnavailable: "Saved Wi-Fi profiles could not be read."
-        case .noCredentialReturned: "The source lookup returned no password."
-        case let .failed(status): "Source lookup failed with OSStatus \(status)."
-        default: "The original password could not be imported."
+        case .notFound: "macOS has no password to import for this network. Add it yourself instead."
+        case .denied: "macOS didn’t allow it. Add the password yourself instead."
+        case .cancelled: "Cancelled. Nothing was saved."
+        case .interactionUnavailable: "macOS couldn’t ask for permission. Try again."
+        case .profilesUnavailable: "SwitchNET couldn’t read this Mac’s saved networks."
+        case .noCredentialReturned: "macOS has no password to import for this network. Add it yourself instead."
+        case let .failed(status): "The import didn’t work. Add the password yourself instead. (Error \(status))"
+        default: "The import didn’t work. Add the password yourself instead."
         }
     }
 }

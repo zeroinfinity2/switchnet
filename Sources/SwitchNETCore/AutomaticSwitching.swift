@@ -13,9 +13,9 @@ public enum SwitchingMode: String, Codable, CaseIterable, Identifiable, Sendable
 
     public var summary: String {
         switch self {
-        case .monitorOnly: "Recommends networks. You switch from the menu bar or macOS."
-        case .stayConnected: "Switches on its own only when the current connection turns weak, or to leave a personal hotspot for saved Wi-Fi."
-        case .automatic: "Switches on its own when another saved network is clearly better."
+        case .monitorOnly: "Tells you when a better network is nearby. You decide whether to switch."
+        case .stayConnected: "Switches for you when your connection turns weak, or when saved Wi-Fi can replace a personal hotspot."
+        case .automatic: "Switches for you whenever another saved network is clearly better."
         }
     }
 }
@@ -43,8 +43,8 @@ public enum AutomaticSwitching {
             case .paused(let until?): "Automatic switching is paused until \(until.formatted(date: .omitted, time: .shortened))."
             case .noRecommendation: "No recommendation to act on."
             case .upgradeInStayConnected: "Stay Connected switches only when the current connection is weak."
-            case .rateLimited(let until): "Too many automatic switches recently. Next allowed at \(until.formatted(date: .omitted, time: .shortened))."
-            case .userChoice(let until): "The network was changed outside SwitchNET. No automatic switch until \(until.formatted(date: .omitted, time: .shortened))."
+            case .rateLimited(let until): "SwitchNET has switched several times recently. It can switch again at \(until.formatted(date: .omitted, time: .shortened))."
+            case .userChoice(let until): "You changed networks yourself, so SwitchNET won’t switch until \(until.formatted(date: .omitted, time: .shortened))."
             case .hotspot: "SwitchNET asks before joining a personal hotspot."
             case .ineligible(let reason): reason.rawValue
             }

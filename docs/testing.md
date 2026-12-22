@@ -33,7 +33,7 @@ open .build/SwitchNET.app --args --mock '--scenario=Fluctuating candidate'
 
 Other scenario values are `Stronger candidate`, `Healthy connection`, `Disconnected`, `Wi-Fi off`, `No saved networks`, `Identifiers unavailable`, `VPN active`, `Possible VPN`, `VPN status unknown` and `Self-assigned address`. Repeat with the default scenario and observe the status, signal history and eventual recommendation. Quit before changing scenarios.
 
-For example, launch with `open .build/SwitchNET.app --args --mock '--scenario=VPN active'`. In Connectivity settings, the default VPN policy should pause recommendations and connectivity checks while measurements continue. Choose Continue recommendations and wait for fresh stability observations. Simulation uses synthetic connectivity responses.
+For example, launch with `open .build/SwitchNET.app --args --mock '--scenario=VPN active'`. In Connection settings, the default VPN policy should pause recommendations and connectivity checks while measurements continue. Choose Keep recommending and wait for fresh stability observations. Simulation uses synthetic connectivity responses.
 
 ## Live read-only probe
 
@@ -95,7 +95,7 @@ On December 21, 2026 the development Mac was connected to an iPhone Personal Hot
 
 ## v1.0.0 release checklist
 
-Run on the development Mac with the current dev build, Manual switching on, and SwitchNET stored copies for every network involved (Settings › Networks › Passwords for switching). Read results in the menu bar and Connection History. Each row takes a few minutes; rows can be done on different days.
+Run on the development Mac with the current dev build, Show Switch buttons in the menu on, and SwitchNET stored copies for every network involved (Settings › Passwords). Read results in the menu bar and Connection History. Each row takes a few minutes; rows can be done on different days.
 
 | # | Check | Steps | Pass |
 | --- | --- | --- | --- |
@@ -119,12 +119,12 @@ Rebuild, quit any running SwitchNET and reopen `.build/SwitchNET.app` for live m
 
 | Check | Steps | Pass |
 | --- | --- | --- |
-| Local IP status | Open Settings → Connectivity → Wi-Fi status while connected. | Shows *IP address and router configured* with the expected families. |
+| Local IP status | Turn on Developer mode and open Settings → Connection → Right now while connected. | Shows *IP address and router configured* with the expected families. |
 | Self-assigned display | `open .build/SwitchNET.app --args --mock '--scenario=Self-assigned address'` | Popover shows the orange warning and History has a local network event. |
 | Automatic checks | Enable Automatic checks at 5 minutes with port 443 and `https://example.com`. Leave the app running for 15 minutes. | One gateway and one endpoint event appear, marked *Automatic check*. Repeated identical outcomes add no further events. |
 | Settling and VPN | Change networks or toggle your VPN with automatic checks enabled. | No check runs within 30 seconds of the change. Under the default VPN policy, none runs while a VPN is active or uncertain. |
 | Local Network denial | Turn off SwitchNET in System Settings → Privacy & Security → Local Network, then run a gateway check. | Reports *macOS blocked local network access* with a hint to allow SwitchNET, not a timeout. Turn access back on afterwards. A first run of a rebuilt build should show the same result while its Local Network prompt is unanswered. |
-| Notification click | Enable recommendation notifications and choose Send Test Notification, then click the banner. | Connection History opens. |
+| Notification click | Turn on notifications in General and choose Send Test Notification, then click the banner. | The SwitchNET menu opens. |
 | Launch at login | Turn on Launch at login, approve it if asked, log out and back in. | SwitchNET starts once in the menu bar. Turn it off and verify it doesn't start at the next login. |
 | Threshold calibration | Use the app for several days, including places where the signal falls below −67 dBm, then export diagnostics. | The exported RSSI distribution and recommendation events support or adjust the −67 dBm weak threshold and 10 dB margin. Recommendations should not appear while the link is healthy. |
 

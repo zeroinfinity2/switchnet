@@ -37,12 +37,12 @@ public enum RecommendationBasis: String, Codable, Sendable {
 
     func explanation(for network: NetworkID) -> String {
         switch self {
-        case .phyRate: "Prior PHY rates favor a faster Wi-Fi link on \(network.name)."
-        case .gatewayLatency: "Prior checks suggest faster TCP handshakes to the gateway on \(network.name)."
-        case .signalStability: "Prior samples suggest more stable Wi-Fi signal quality on \(network.name)."
-        case .recovery: "\(network.name) is a stable recovery option."
-        case .estimatedRate: "The current scan suggests a much faster Wi-Fi link on \(network.name)."
-        case .leaveHotspot: "\(network.name) is available. Switching saves the hotspot's cellular data."
+        case .phyRate: "\(network.name) has been faster for you."
+        case .gatewayLatency: "\(network.name) has responded faster for you."
+        case .signalStability: "\(network.name) has had a steadier signal for you."
+        case .recovery: "\(network.name) should be a more reliable connection."
+        case .estimatedRate: "\(network.name) looks much faster right now."
+        case .leaveHotspot: "\(network.name) is available. Switching saves your phone’s cellular data."
         }
     }
 }

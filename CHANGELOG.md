@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- Give passwords their own Settings section that lists every network and whether its password is saved. Change Password… replaces a saved one in a single step.
+- Offer Add Password… in the menu next to networks that need one, where the Switch button used to be missing without explanation. After a switch fails because of a wrong password, the menu offers Change Password….
+- Rewrite the menu, Settings, notifications and history in everyday words. Signal shows as Strong, Good, Weak or Very weak; dBm, channels, ports and link rates appear in Developer mode.
+- Explain failed switches in plain language, with what to do next. The macOS error code is kept in Connection History.
+- Move the switching mode and Switch buttons from General to Switching, and rename Connectivity to Connection.
+- Rename the optimization profiles Speed, Quick response and Steady signal. Existing choices are kept.
+- Open the menu once on first launch to ask for the permission SwitchNET needs.
+- Hide routine events in Connection History unless Show technical details is on.
+- Open the menu, not Connection History, when a notification is clicked.
+- Fix the menu bar showing Wi-Fi as off after a failed scan while connected, and showing the normal icon when Wi-Fi is unavailable.
+- Stop calling a connection good while the router isn't giving the Mac an address.
+- Fix a click on a hotspot notification closing the menu if it was already open.
 - Let a manual switch start without a saved password for the current network. If the switch fails, SwitchNET waits for macOS to reconnect, turns Wi-Fi off and on once if it doesn't, and says so if the Mac ends up on the new network or offline. Automatic switching and hotspot offers still need both passwords.
 
 ## v1.0.1 · 2026-12-21

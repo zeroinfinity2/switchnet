@@ -19,8 +19,8 @@ struct MacOSNetworkCredentialVault: NetworkCredentialVault {
                     case let .remove(network): return keychain.remove(network)
                     case let .importFrom(network, domain):
                         return importCredential(network, domain: domain, consent: consent)
-                    case let .storeEntered(network, credential):
-                        return storeEntered(network, credential: credential, consent: consent)
+                    case let .storeEntered(network, credential, replacing):
+                        return storeEntered(network, credential: credential, replacing: replacing, consent: consent)
                     }
                 }
                 continuation.resume(returning: result)
@@ -40,7 +40,7 @@ struct MacOSNetworkCredentialVault: NetworkCredentialVault {
     }
 
     /// Saves a password the user entered. No macOS keychain is read, so no authorization dialog appears.
-    private func storeEntered(_ network: NetworkID, credential: EnteredCredential,
+    private func storeEntered(_ network: NetworkID, credential: EnteredCredential, replacing: Bool,
                               consent: CredentialStorageConsent) -> StoredCredentialResult {
         guard var bytes = credential.consume() else { return .cancelled }
         defer { bytes.withUnsafeMutableBufferPointer { $0.update(repeating: 0) } }
@@ -49,6 +49,10 @@ struct MacOSNetworkCredentialVault: NetworkCredentialVault {
         }
         if let rejection = validate(network) { return rejection }
         let existing = keychain.contains(network)
+        if replacing, existing == .alreadyStored {
+            guard !consent.isRevoked else { return .cancelled }
+            return keychain.update(network, password: Data(bytes))
+        }
         guard existing == .absent else { return existing }
         return CredentialStorageCommit.perform(consent: consent, insert: {
             keychain.insert(network, password: Data(bytes))

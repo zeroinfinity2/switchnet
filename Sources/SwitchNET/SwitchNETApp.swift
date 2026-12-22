@@ -29,6 +29,7 @@ final class MenuBarController: NSObject, NSApplicationDelegate, UNUserNotificati
     private var settings: NSWindow?
     private var history: NSWindow?
     private let model: NetworkMonitor
+    private let navigation = SettingsNavigation()
 
     override init() {
         let args = ProcessInfo.processInfo.arguments
@@ -48,6 +49,15 @@ final class MenuBarController: NSObject, NSApplicationDelegate, UNUserNotificati
         popover.delegate = self
         let content = NSHostingController(rootView: QuickLookPopover(
             model: model, settings: { [weak self] in self?.showSettings() },
+            showPane: { [weak self] in
+                self?.navigation.pane = $0
+                self?.showSettings()
+            },
+            addPassword: { [weak self] in
+                self?.navigation.pane = .passwords
+                self?.navigation.addPasswordFor = $0
+                self?.showSettings()
+            },
             history: { [weak self] in self?.showHistory() },
             about: { [weak self] in self?.showAbout() }
         ))
@@ -61,6 +71,7 @@ final class MenuBarController: NSObject, NSApplicationDelegate, UNUserNotificati
         notifications.addObserver(self, selector: #selector(wake), name: NSWorkspace.didWakeNotification, object: nil)
         updateStatus()
         model.start()
+        showWelcomeOnce()
         if ProcessInfo.processInfo.arguments.contains("--test-notification") {
             showSettings()
             model.recommendationNotifications.sendTest()
@@ -74,6 +85,20 @@ final class MenuBarController: NSObject, NSApplicationDelegate, UNUserNotificati
         }
     }
 
+    /// A menu bar app opens no window, so the first launch would otherwise look like nothing happened.
+    private func showWelcomeOnce() {
+        let key = "openedMenuOnFirstLaunch"
+        guard !model.mock, !UserDefaults.standard.bool(forKey: key) else { return }
+        Task { [weak self] in
+            // Let macOS report the permission and place the menu bar icon first.
+            try? await Task.sleep(for: .seconds(1))
+            UserDefaults.standard.set(true, forKey: key)
+            guard self?.model.authorization == .notDetermined else { return }
+            NSApp.activate(ignoringOtherApps: true)
+            self?.showPopover()
+        }
+    }
+
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification)
         async -> UNNotificationPresentationOptions {
         [.banner, .list]
@@ -82,14 +107,14 @@ final class MenuBarController: NSObject, NSApplicationDelegate, UNUserNotificati
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
         let action = response.actionIdentifier
         guard response.notification.request.content.categoryIdentifier == RecommendationNotifications.hotspotCategory else {
-            await showHistory()
+            await showPopover()
             return
         }
         await MainActor.run {
             switch action {
             case RecommendationNotifications.hotspotSwitchAction: model.acceptHotspotOffer()
             case RecommendationNotifications.hotspotDeclineAction: model.declineHotspotOffer()
-            default: togglePopover()
+            default: showPopover()
             }
         }
     }
@@ -113,16 +138,16 @@ final class MenuBarController: NSObject, NSApplicationDelegate, UNUserNotificati
     }
 
     @objc private func togglePopover() {
-        guard let button = status.button else { return }
-        if popover.isShown {
-            closePopover()
-        } else {
-            popover.contentViewController?.view.layoutSubtreeIfNeeded()
-            popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
-            popover.contentViewController?.view.window?.makeKey()
-            outsideClickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
-                MainActor.assumeIsolated { self?.closePopover() }
-            }
+        if popover.isShown { closePopover() } else { showPopover() }
+    }
+
+    private func showPopover() {
+        guard !popover.isShown, let button = status.button else { return }
+        popover.contentViewController?.view.layoutSubtreeIfNeeded()
+        popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+        popover.contentViewController?.view.window?.makeKey()
+        outsideClickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
+            MainActor.assumeIsolated { self?.closePopover() }
         }
     }
 
@@ -146,8 +171,8 @@ final class MenuBarController: NSObject, NSApplicationDelegate, UNUserNotificati
         guard let button = status.button else { return }
         // VoiceOver reads the state, which the icon shape alone conveys visually.
         let state = switch model.stateIcon {
-        case "pause.circle": "monitoring paused"
-        case "wifi.slash": "Wi-Fi off or unavailable"
+        case "pause.circle": "paused"
+        case "wifi.slash": "Wi-Fi off"
         case "wifi.exclamationmark": "weak Wi-Fi signal"
         default: model.link.state == .connected ? "connected" : "not connected"
         }
@@ -155,10 +180,15 @@ final class MenuBarController: NSObject, NSApplicationDelegate, UNUserNotificati
         button.imagePosition = .imageLeading
         button.title = switch model.menuText {
         case .icon: ""
-        case .rssi: model.link.signal.rssi.map { " \($0) dBm" } ?? ""
+        case .rssi: model.link.state == .connected ? model.link.signal.rssi.map { " " + signalText($0) } ?? "" : ""
         case .ssid: model.link.network.map { " \(String($0.name.prefix(24)))" } ?? ""
         }
         button.toolTip = model.decision.explanation
+    }
+
+    private func signalText(_ rssi: Int) -> String {
+        UserDefaults.standard.bool(forKey: "developerMode") ? "\(rssi) dBm"
+            : SignalQuality(rssi: rssi, weakThreshold: model.policy.weakThreshold).rawValue
     }
 
     /// The standard About panel, with SwitchNET's purpose, credit and dedication.
@@ -183,7 +213,7 @@ final class MenuBarController: NSObject, NSApplicationDelegate, UNUserNotificati
 
     private func showSettings() {
         if settings == nil {
-            settings = window("SwitchNET Settings", SettingsView(model: model, showHistory: { [weak self] in
+            settings = window("SwitchNET Settings", SettingsView(model: model, navigation: navigation, showHistory: { [weak self] in
                 self?.showHistory()
             }, exportDiagnostics: { [weak self] in
                 self?.exportDiagnostics()
@@ -247,11 +277,17 @@ final class MenuBarController: NSObject, NSApplicationDelegate, UNUserNotificati
 private struct HistoryView: View {
     let store: HistoryStore
     let exportDiagnostics: () -> Void
+    @AppStorage("showAllHistoryEvents") private var showAll = false
+
+    private var events: [ConnectionHistory.Event] {
+        store.snapshot.events.reversed().filter { showAll || !$0.isTechnical }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text("Signal Strength").font(.headline)
+                Text("Higher is better").font(.callout).foregroundStyle(.secondary)
                 Spacer()
                 Button("Export Diagnostics…", action: exportDiagnostics)
                     .disabled(!store.isReady)
@@ -261,7 +297,7 @@ private struct HistoryView: View {
                     .foregroundStyle(.secondary)
             }
             if store.snapshot.measurements.isEmpty {
-                Text("Waiting for measurements.").foregroundStyle(.secondary)
+                Text("Your signal appears here once SwitchNET has watched your Wi-Fi for a while.").foregroundStyle(.secondary)
             } else {
                 Chart(store.snapshot.measurements) { measurement in
                     PointMark(x: .value("Time", measurement.date), y: .value("Signal (dBm)", measurement.rssi))
@@ -272,11 +308,20 @@ private struct HistoryView: View {
                 .frame(height: 150)
                 .accessibilityLabel("Wi-Fi signal history in dBm")
             }
-            Text("Connection Events").font(.headline)
-            List(store.snapshot.events.reversed()) { event in
+            HStack {
+                Text("What Happened").font(.headline)
+                Spacer()
+                Toggle("Show technical details", isOn: $showAll)
+                    .toggleStyle(.checkbox)
+            }
+            if events.isEmpty {
+                Text("Connections and switches appear here.").foregroundStyle(.secondary)
+            }
+            List(events) { event in
                 VStack(alignment: .leading, spacing: 2) {
                     Text(event.summary).textSelection(.enabled)
-                    Text(event.date, format: .dateTime.month(.abbreviated).day().hour().minute().second())
+                    Text(event.date, format: showAll ? .dateTime.month(.abbreviated).day().hour().minute().second()
+                        : .dateTime.month(.abbreviated).day().hour().minute())
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }

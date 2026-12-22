@@ -78,14 +78,14 @@ struct OptimizationProfileTests {
         for time in [0.0, 10, 20] {
             #expect(healthy.evaluate(snapshot(time, rssi: -60, rate: 300), freshScan: candidates,
                                      policy: SwitchingPolicy()) ==
-                .stay("Current connection has a healthy signal. No verified performance advantage."))
+                .stay("You’re on a good connection. Nothing nearby is clearly better."))
         }
         // Without band information there is no estimate, and signal strength alone does not qualify.
         let bare = Scan(known: [faster], nearby: [Candidate(network: faster, bssid: faster.name,
                                                             signal: Signal(rssi: -50, noise: -95))])
         var unknown = SwitchingEngine()
         #expect(unknown.evaluate(snapshot(0), freshScan: bare, policy: SwitchingPolicy()) ==
-            .stay("No eligible saved network has enough evidence of better performance."))
+            .stay("Your signal is weak, but no saved network nearby is clearly better."))
     }
 
     @Test func everyProfileRecoversAVeryWeakLinkWithoutHistory() {
@@ -109,12 +109,12 @@ struct OptimizationProfileTests {
             #expect(decide(profile, current: -85, candidate: -55) == .recommend(faster, improvement: 30, basis: .recovery))
             // A weak link that still runs fast is not failing.
             #expect(decide(profile, current: -85, candidate: -55, rate: 900) ==
-                .stay("No eligible saved network has enough evidence of better performance."))
+                .stay("Your signal is weak, but no saved network nearby is clearly better."))
             // Under the 20 dB margin, or on a healthy link, recovery does not apply.
             #expect(decide(profile, current: -74, candidate: -55) ==
-                .stay("No eligible saved network has enough evidence of better performance."))
+                .stay("Your signal is weak, but no saved network nearby is clearly better."))
             #expect(decide(profile, current: -66, candidate: -40) ==
-                .stay("Current connection has a healthy signal. No verified performance advantage."))
+                .stay("You’re on a good connection. Nothing nearby is clearly better."))
         }
     }
 
@@ -125,7 +125,7 @@ struct OptimizationProfileTests {
         _ = engine.evaluate(snapshot(0, rssi: -56, rate: 850), freshScan: candidates, policy: policy, profiles: profiles)
         #expect(engine.evaluate(snapshot(10, rssi: -56, rate: 850), freshScan: candidates,
                                 policy: policy, profiles: profiles) ==
-            .stay("Current connection has a healthy signal. No verified performance advantage."))
+            .stay("You’re on a good connection. Nothing nearby is clearly better."))
     }
 
     @Test func latencyNeedsComparableGatewayPortsAndIgnoresHTTPFailures() {
@@ -145,7 +145,7 @@ struct OptimizationProfileTests {
         policy.optimizationProfile = .latency
         var engine = SwitchingEngine()
         #expect(engine.evaluate(snapshot(0), freshScan: candidates, policy: policy, profiles: profiles) ==
-            .stay("No eligible saved network has enough evidence of better performance."))
+            .stay("Your signal is weak, but no saved network nearby is clearly better."))
         #expect(profiles.profile(for: current)?.gatewayLatencies?.count == 1)
     }
 

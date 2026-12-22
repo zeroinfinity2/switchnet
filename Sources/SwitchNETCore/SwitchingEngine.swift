@@ -80,8 +80,8 @@ public enum Decision: Equatable, Sendable {
     public var explanation: String {
         switch self {
         case .waiting(let reason), .stay(let reason): reason
-        case .evaluating(let network, let count):
-            "Checking signal stability for \(network.name) (\(count) \(count == 1 ? "observation" : "observations"))."
+        case .evaluating(let network, _):
+            "Checking whether \(network.name) is a better choice…"
         case .recommend(let network, _, let basis): basis.explanation(for: network)
         }
     }
@@ -149,15 +149,15 @@ public struct SwitchingEngine: Sendable {
         lastVPNStatus = vpnStatus
         guard policy.vpnBehavior.allowsRecommendations(status: vpnStatus) else {
             suspend()
-            return .waiting("\(vpnStatus.label). Recommendations paused by VPN settings.")
+            return .waiting(vpnStatus.pauseExplanation)
         }
         guard link.state == .connected || link.state == .disconnected else {
             suspend()
-            return .waiting(link.state == .disabled ? "Wi-Fi is off." : "Wi-Fi interface unavailable.")
+            return .waiting(link.state == .disabled ? "Wi-Fi is off." : "Wi-Fi isn’t available right now.")
         }
         guard snapshot.identifiersAvailable, link.state != .connected || link.network != nil else {
             suspend()
-            return .waiting("Waiting for macOS to provide Wi-Fi identifiers.")
+            return .waiting("SwitchNET can’t see network names yet.")
         }
 
         let connected = link.state == .connected
@@ -184,14 +184,14 @@ public struct SwitchingEngine: Sendable {
         if let lastScan, !(0 ... freshness).contains(now.timeIntervalSince(lastScan)) { invalidateScan() }
 
         if connected {
-            guard currentRSSI != nil else { return .waiting("Waiting for current signal data.") }
+            guard currentRSSI != nil else { return .waiting("Checking your signal…") }
             if let lastChange, now.timeIntervalSince(lastChange) < policy.switchCooldown {
                 invalidateScan()
-                return .stay("The connection changed. Allowing it time to settle.")
+                return .stay("Your network changed. Giving the connection a minute to settle.")
             }
             if let lastSuccessfulSwitch, now.timeIntervalSince(lastSuccessfulSwitch) < policy.switchCooldown {
                 invalidateScan()
-                return .stay("Switching cooldown active.")
+                return .stay("You just switched. Giving the connection a minute to settle.")
             }
         }
 
@@ -255,22 +255,22 @@ public struct SwitchingEngine: Sendable {
         guard let (candidate, record, comparison, _) = ranked.first else {
             if !included.isEmpty, samePurpose.isEmpty {
                 return .stay(purpose == .localOnly
-                    ? "No nearby saved alternatives are marked Local only."
-                    : "Nearby saved alternatives are marked Local only.")
+                    ? "No other Local only network is nearby."
+                    : "The saved networks nearby are marked Local only.")
             }
             if samePurpose.contains(where: { $0.bssid == nil }) {
-                return .waiting("Access point identifiers are unavailable for stability checks.")
+                return .waiting("Waiting for details about nearby networks.")
             }
             if currentHotspot {
-                return .stay("Connected to a personal hotspot. No saved Wi-Fi network nearby has a usable signal.")
+                return .stay("You’re on a personal hotspot. No saved Wi-Fi network nearby is strong enough.")
             }
             if let currentRSSI, currentRSSI >= policy.weakThreshold {
-                return .stay("Current connection has a healthy signal. No verified performance advantage.")
+                return .stay("You’re on a good connection. Nothing nearby is clearly better.")
             }
             if currentRSSI != nil {
-                return .stay("No eligible saved network has enough evidence of better performance.")
+                return .stay("Your signal is weak, but no saved network nearby is clearly better.")
             }
-            return .stay("No eligible saved recovery network has a sufficient signal.")
+            return .stay("No saved network nearby is strong enough to recommend.")
         }
         guard record.count >= 2, record.last.timeIntervalSince(record.first) >= policy.stability else {
             return .evaluating(candidate.network, record.count)

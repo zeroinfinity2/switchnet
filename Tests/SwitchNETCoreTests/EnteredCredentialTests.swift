@@ -4,8 +4,10 @@ import Testing
 
 private actor ConsumingVault: NetworkCredentialVault {
     private(set) var consumed: [UInt8]?
+    private(set) var requests = 0
     func perform(_ request: StoredCredentialRequest, consent: CredentialStorageConsent) -> StoredCredentialResult {
-        if case let .storeEntered(_, credential) = request { consumed = credential.consume() }
+        requests += 1
+        if case let .storeEntered(_, credential, _) = request { consumed = credential.consume() }
         return .stored
     }
 }
@@ -45,6 +47,19 @@ private actor ConsumingVault: NetworkCredentialVault {
         let result = await store.perform(.storeEntered(network, credential), known: [], eligible: [network],
                                          excluded: [], consent: CredentialStorageConsent())
         #expect(result == .unknownNetwork)
+        #expect(credential.consume() == nil)
+    }
+
+    /// Changing a password is one request, so there is no moment without a saved copy.
+    @Test func replacingIsOneRequestAndDiscardsPassword() async {
+        let vault = ConsumingVault()
+        let store = OptInCredentialStore(vault: vault)
+        let credential = EnteredCredential("password2")
+        let result = await store.perform(.storeEntered(network, credential, replacing: true), known: [network],
+                                         eligible: [network], excluded: [], consent: CredentialStorageConsent())
+        #expect(result == .stored)
+        #expect(await vault.requests == 1)
+        #expect(await vault.consumed == Array("password2".utf8))
         #expect(credential.consume() == nil)
     }
 

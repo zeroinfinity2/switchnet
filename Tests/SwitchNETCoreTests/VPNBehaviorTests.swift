@@ -30,7 +30,7 @@ struct VPNBehaviorTests {
         for status in [VPNStatus.active, .possible, .unknown] {
             var engine = SwitchingEngine()
             let result = engine.evaluate(snapshot(0), freshScan: scan, policy: SwitchingPolicy(), vpnStatus: status)
-            #expect(result == .waiting("\(status.label). Recommendations paused by VPN settings."))
+            #expect(result == .waiting(status.pauseExplanation))
         }
     }
 

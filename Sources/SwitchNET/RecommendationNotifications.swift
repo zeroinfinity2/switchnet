@@ -115,14 +115,14 @@ final class RecommendationNotifications {
                 }
                 await refreshPermission()
                 guard permission == .available else {
-                    testStatus = "Allow SwitchNET in System Settings → Notifications, then try again."
+                    testStatus = "Allow SwitchNET in System Settings › Notifications, then try again."
                     return
                 }
                 let content = UNMutableNotificationContent()
                 content.title = "SwitchNET test notification"
-                content.body = "Notifications are working. Click to open Connection History."
+                content.body = "Notifications are working. Click to open SwitchNET."
                 try await center.add(UNNotificationRequest(identifier: "switchnet.test", content: content, trigger: nil))
-                testStatus = "Test sent. Check your banners or Notification Center."
+                testStatus = "Test sent. Look for it in the corner of your screen or in Notification Center."
             } catch {
                 testStatus = "Couldn’t send the test notification."
             }
@@ -142,8 +142,8 @@ final class RecommendationNotifications {
             scheduling = true
             defer { scheduling = false }
             let content = UNMutableNotificationContent()
-            content.title = "Wi-Fi recommendation"
-            content.body = "SwitchNET found a saved alternative. View the reason in Connection History."
+            content.title = "Better Wi-Fi nearby"
+            content.body = "One of your saved networks looks better than this one. Click to see it."
             do {
                 try await center.add(UNNotificationRequest(identifier: Self.requestID, content: content, trigger: nil))
                 let sentAt = Date.now
@@ -162,7 +162,7 @@ final class RecommendationNotifications {
             await refreshPermission()
             guard permission == .available else { return }
             let content = UNMutableNotificationContent()
-            content.title = succeeded ? "Wi-Fi switched" : "Automatic switch did not complete"
+            content.title = succeeded ? "Wi-Fi switched" : "Couldn’t switch Wi-Fi"
             content.body = message
             try? await center.add(UNNotificationRequest(identifier: "switchnet.automatic", content: content, trigger: nil))
         }

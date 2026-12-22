@@ -109,7 +109,7 @@ import Testing
         var engine = SwitchingEngine()
         for time in [0.0, 10, 20] {
             #expect(engine.evaluate(snapshot(time), freshScan: scan("2.4 GHz"), policy: SwitchingPolicy(), profiles: history) ==
-                .stay("Current connection has a healthy signal. No verified performance advantage."))
+                .stay("You’re on a good connection. Nothing nearby is clearly better."))
         }
     }
 
@@ -117,7 +117,7 @@ import Testing
         var engine = SwitchingEngine()
         for time in [0.0, 10, 20] {
             #expect(engine.evaluate(snapshot(time), freshScan: scan("5 GHz"), policy: SwitchingPolicy()) ==
-                .stay("Current connection has a healthy signal. No verified performance advantage."))
+                .stay("You’re on a good connection. Nothing nearby is clearly better."))
         }
     }
 }

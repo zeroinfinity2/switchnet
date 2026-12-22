@@ -5,9 +5,28 @@ import SwitchNETCore
 struct PerformanceEstimateRow: View {
     let candidate: Candidate
     let profiles: PerformanceProfiles
+    let weakThreshold: Double
+    let detailed: Bool
 
     var body: some View {
         let estimate = CandidatePerformance(candidate: candidate, profiles: profiles, at: .now)
+        if detailed { details(estimate) } else { plain(estimate) }
+    }
+
+    private func plain(_ estimate: CandidatePerformance) -> some View {
+        LabeledContent {
+            Text(candidate.signal.rssi.map { "\(SignalQuality(rssi: $0, weakThreshold: weakThreshold).rawValue) signal" } ?? "Signal unknown")
+        } label: {
+            Text(candidate.network.name)
+            if case .estimated(let potential, _) = estimate.wifiPotential {
+                Text("Expected speed: \(potential.speedTitle)")
+            } else {
+                Text("Expected speed: not known yet")
+            }
+        }
+    }
+
+    private func details(_ estimate: CandidatePerformance) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(candidate.network.name)
                 .fontWeight(.medium)
@@ -46,7 +65,6 @@ struct PerformanceEstimateRow: View {
         }
         .padding(.vertical, 3)
     }
-
     private var capabilities: String {
         let signal = candidate.signal
         let phy = candidate.supportedPHYs.max { $0.rawValue < $1.rawValue }

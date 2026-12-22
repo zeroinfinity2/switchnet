@@ -37,7 +37,8 @@ public enum StoredCredentialRequest: Equatable, Sendable {
     case list
     case importFrom(NetworkID, CredentialDomain)
     /// Store a password the user entered, without reading any macOS keychain.
-    case storeEntered(NetworkID, EnteredCredential)
+    /// Replacing updates an existing copy in one step, so a failure keeps the old one.
+    case storeEntered(NetworkID, EnteredCredential, replacing: Bool = false)
     case verify(NetworkID)
     case remove(NetworkID)
 }
@@ -87,12 +88,12 @@ public actor OptInCredentialStore {
     public func perform(_ request: StoredCredentialRequest, known: Set<NetworkID>, eligible: Set<NetworkID>,
                         excluded: Set<NetworkID>, consent: CredentialStorageConsent) async -> StoredCredentialResult {
         // An entered password never outlives its request, whatever the outcome.
-        defer { if case let .storeEntered(_, credential) = request { credential.discard() } }
+        defer { if case let .storeEntered(_, credential, _) = request { credential.discard() } }
         guard let vault else { return .unavailable }
         guard !running else { return .busy }
         guard !consent.isRevoked, !Task.isCancelled else { return .cancelled }
         switch request {
-        case let .importFrom(network, _), let .storeEntered(network, _):
+        case let .importFrom(network, _), let .storeEntered(network, _, _):
             guard known.contains(network) else { return .unknownNetwork }
             guard !excluded.contains(network) else { return .excluded }
             guard eligible.contains(network), !network.ssid.isEmpty, network.ssid.count <= 32 else { return .unsupportedNetwork }

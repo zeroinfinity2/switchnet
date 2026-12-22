@@ -45,10 +45,10 @@ struct NetworkPreferenceTests {
 
         #expect(engine.evaluate(snapshot(0, link: link(current)), freshScan: available,
                                 policy: policy, profiles: profiles) ==
-            .stay("Nearby saved alternatives are marked Local only."))
+            .stay("The saved networks nearby are marked Local only."))
         #expect(engine.evaluate(snapshot(10, link: Link(state: .disconnected)), freshScan: available,
                                 policy: policy, profiles: profiles) ==
-            .stay("Nearby saved alternatives are marked Local only."))
+            .stay("The saved networks nearby are marked Local only."))
     }
 
     @Test func localOnlyUseSurvivesSleepAndRadioPowerChanges() {
@@ -101,7 +101,7 @@ struct NetworkPreferenceTests {
         var policy = SwitchingPolicy()
         policy.setPreference(NetworkPreference(priority: .preferred), for: general)
         let available = scan([(general, -45)])
-        let expected = Decision.stay("No eligible saved network has enough evidence of better performance.")
+        let expected = Decision.stay("Your signal is weak, but no saved network nearby is clearly better.")
         // A fast current link leaves no throughput advantage for priority to amplify.
         let fast = link(current, rate: 1100)
         #expect(engine.evaluate(snapshot(0, link: fast), freshScan: available, policy: policy) == expected)

@@ -10,15 +10,15 @@ public enum AssociationScope {
 /// Joins need a SwitchNET stored copy: macOS does not hand its saved password to the public API.
 public enum ManualSwitching {
     public enum Ineligible: String, Equatable, Sendable {
-        case disabled = "Manual switching is off in Settings."
+        case disabled = "Switch buttons are turned off in Settings › Switching."
         case notConnected = "Connect to a saved network first."
         case alreadyConnected = "Already connected to this network."
-        case candidateCopy = "Save this network's password in Settings › Networks so SwitchNET can switch to it."
-        case previousCopy = "Save the current network's password in Settings › Networks so SwitchNET can return if a switch fails."
-        case security = "This network's security type isn't supported for switching yet."
-        case excluded = "This network is excluded."
-        case vpn = "Switching is unavailable while a VPN is active or uncertain."
-        case busy = "Monitoring is busy."
+        case candidateCopy = "Add this network’s password so SwitchNET can switch to it."
+        case previousCopy = "Add your current network’s password too, so SwitchNET can go back if a switch fails."
+        case security = "SwitchNET can’t switch between these types of networks yet."
+        case excluded = "You excluded this network in Settings › Networks."
+        case vpn = "SwitchNET can’t switch while a VPN is on, or may be."
+        case busy = "SwitchNET is busy. Try again in a moment."
     }
 
     /// - Parameter requiresPreviousCopy: False only for a switch the user clicks. Without the current network's copy,

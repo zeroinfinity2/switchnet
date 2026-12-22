@@ -6,21 +6,26 @@ import SwitchNETCore
 struct QuickLookPopover: View {
     let model: NetworkMonitor
     let settings: () -> Void
+    let showPane: (SettingsPane) -> Void
+    let addPassword: (NetworkID) -> Void
     let history: () -> Void
     let about: () -> Void
+    /// Shows the measurements behind the words.
+    @AppStorage("developerMode") private var developerMode = false
     @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiateWithoutColor
 
     private var networkName: String {
         switch model.link.state {
-        case .unavailable: "Wi-Fi unavailable"
+        case .unavailable: "Wi-Fi isn’t available"
         case .disabled: "Wi-Fi is off"
-        case .disconnected: "Disconnected"
+        case .disconnected: "Not connected"
         case .connected: model.link.network?.name ?? "Wi-Fi connected"
         }
     }
 
     private var linkDetails: [String] {
-        [model.onHotspot ? "Personal hotspot" : nil, model.link.signal.band, model.link.signal.channel.map { "Ch \($0)" },
+        guard developerMode else { return model.onHotspot ? ["Personal hotspot · uses cellular data"] : [] }
+        return [model.onHotspot ? "Personal hotspot" : nil, model.link.signal.band, model.link.signal.channel.map { "Ch \($0)" },
          model.link.rate.map { "PHY \(Int($0)) Mbps" }].compactMap { $0 }
     }
 
@@ -32,15 +37,16 @@ struct QuickLookPopover: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 11) {
             connectionHeader
-            Divider()
-            if !model.authorized {
-                locationPrompt
-            } else {
+            if model.authorized {
+                // Don't praise a connection the warning above says isn't working.
+                if !model.localNetwork.isDegraded || recommendedNetwork != nil { latestDecision }
+                switchControl
+                Divider()
                 nearbyNetworks
+            } else {
+                Divider()
+                locationPrompt
             }
-            Divider()
-            latestDecision
-            switchControl
             Divider()
             actions
         }
@@ -75,7 +81,7 @@ struct QuickLookPopover: View {
                 Spacer(minLength: 0)
                 pauseControl
                 if model.mock {
-                    Text("Simulation")
+                    Text("Demo")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -88,12 +94,13 @@ struct QuickLookPopover: View {
             }
             if model.localNetwork.isDegraded {
                 Label {
-                    Text(model.localNetwork.label)
+                    Text(model.localNetwork.explanation ?? model.localNetwork.title)
+                        .fixedSize(horizontal: false, vertical: true)
                 } icon: {
                     Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
                 }
                 .font(.subheadline)
-                .help(model.localNetwork.explanation ?? "")
+                .help(model.localNetwork.label)
             }
         }
     }
@@ -113,32 +120,44 @@ struct QuickLookPopover: View {
             if weak, differentiateWithoutColor {
                 Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
             }
-            Text("\(rssi) dBm")
+            Text(signalText(rssi))
                 .font(.callout.weight(.semibold).monospacedDigit())
                 .padding(.horizontal, 7)
                 .padding(.vertical, 3)
                 .background(color.opacity(0.18), in: RoundedRectangle(cornerRadius: 6))
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(weak ? "Weak Wi-Fi signal" : "Wi-Fi signal")
-        .accessibilityValue("\(rssi) dBm")
+        .help("Signal strength: \(rssi) dBm")
+        .accessibilityLabel("Wi-Fi signal")
+        .accessibilityValue(signalText(rssi))
+    }
+
+    private func signalText(_ rssi: Int) -> String {
+        developerMode ? "\(rssi) dBm" : SignalQuality(rssi: rssi, weakThreshold: model.policy.weakThreshold).rawValue
     }
 
     private var locationPrompt: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Label("Wi-Fi identification", systemImage: "location")
-                .font(.subheadline.weight(.semibold))
-            Text("Allow Location Services to identify Wi-Fi networks on this Mac.")
+            Text("One step to get started")
+                .font(.headline)
+                .accessibilityAddTraits(.isHeader)
+            Text("SwitchNET needs to see the names of your Wi-Fi networks. macOS only allows that through Location Services. SwitchNET doesn’t collect your location.")
                 .foregroundStyle(.secondary)
                 .font(.callout)
-            Button(model.authorization == .notDetermined ? "Allow Wi-Fi Identification" : "Open Location Settings",
+                .fixedSize(horizontal: false, vertical: true)
+            if model.authorization != .notDetermined {
+                Text("Turn on SwitchNET in the list that opens.")
+                    .font(.callout)
+            }
+            Button(model.authorization == .notDetermined ? "Allow Access…" : "Open Location Settings",
                    action: model.requestLocation)
+                .buttonStyle(.borderedProminent)
         }
     }
 
     private var nearbyNetworks: some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text("Saved nearby")
+            Text("Your other networks nearby")
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(.secondary)
                 .accessibilityAddTraits(.isHeader)
@@ -146,7 +165,7 @@ struct QuickLookPopover: View {
                 Label(error, systemImage: "exclamationmark.triangle")
                     .foregroundStyle(.secondary)
             } else if model.known.isEmpty {
-                Text(model.scanning ? "Looking for saved networks…" : "No saved alternatives to display.")
+                Text(model.scanning ? "Looking for your networks…" : "None in range right now.")
                     .foregroundStyle(.secondary)
             } else if model.known.count > 4 {
                 ScrollView {
@@ -173,18 +192,35 @@ struct QuickLookPopover: View {
                         .lineLimit(1)
                         .help(item.network.name)
                     Spacer(minLength: 4)
-                    Text(item.signal.rssi.map { "\($0) dBm" } ?? "Unavailable")
+                    Text(item.signal.rssi.map(signalText) ?? "Unknown")
                         .monospacedDigit()
                         .foregroundStyle(.secondary)
-                    if model.manualSwitchingEnabled, !model.mock, !model.associationRunning, !model.switchPending,
-                       model.manualSwitchIneligibility(to: item.network) == nil {
-                        Button("Switch") { model.switchNetwork(to: item.network) }
-                            .controlSize(.small)
-                            .help("Join \(item.network.name) using its SwitchNET stored copy")
-                    }
+                    rowAction(for: item.network)
                 }
                 .padding(.vertical, 4)
-                .accessibilityElement(children: .combine)
+                .accessibilityElement(children: .contain)
+            }
+        }
+    }
+
+    @ViewBuilder private func rowAction(for network: NetworkID) -> some View {
+        if model.manualSwitchingEnabled, !model.mock, !model.associationRunning, !model.switchPending {
+            switch model.manualSwitchIneligibility(to: network) {
+            case nil:
+                Button("Switch") { model.switchNetwork(to: network) }
+                    .controlSize(.small)
+                    .help("Switch to \(network.name)")
+                    .accessibilityLabel("Switch to \(network.name)")
+            case .candidateCopy:
+                Button("Add Password…") { addPassword(network) }
+                    .controlSize(.small)
+                    .help("SwitchNET needs this network’s password before it can switch to it.")
+                    .accessibilityLabel("Add password for \(network.name)")
+            case let reason?:
+                Image(systemName: "info.circle")
+                    .foregroundStyle(.secondary)
+                    .help(reason.rawValue)
+                    .accessibilityLabel(reason.rawValue)
             }
         }
     }
@@ -203,7 +239,7 @@ struct QuickLookPopover: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(.tint.opacity(0.13), in: RoundedRectangle(cornerRadius: 7))
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Latest decision. \(model.decision.explanation)")
+        .accessibilityLabel(model.decision.explanation)
     }
 
     private var recommendedNetwork: NetworkID? {
@@ -211,9 +247,9 @@ struct QuickLookPopover: View {
     }
 
     private var modeBadge: String {
-        guard !model.mock else { return "Monitor Only" }
+        guard !model.mock else { return SwitchingMode.monitorOnly.rawValue }
         if model.switchingMode != .monitorOnly { return model.isPaused ? "\(model.switchingMode.rawValue) · Paused" : model.switchingMode.rawValue }
-        return model.manualSwitchingEnabled ? "Manual switching" : "Monitor Only"
+        return SwitchingMode.monitorOnly.rawValue
     }
 
     @ViewBuilder private var pauseControl: some View {
@@ -249,7 +285,7 @@ struct QuickLookPopover: View {
         if model.associationRunning || model.switchPending {
             HStack(spacing: 6) {
                 ProgressView().controlSize(.small)
-                Text("Switching… Monitoring is paused.").font(.callout)
+                Text("Switching networks…").font(.callout)
             }
         } else if let result = model.manualSwitchResult {
             Label {
@@ -261,41 +297,57 @@ struct QuickLookPopover: View {
             }
             .font(.callout)
             .fixedSize(horizontal: false, vertical: true)
-            if result.hotspot, !result.succeeded { wifiSettingsButton }
+            if result.wrongPassword {
+                Button("Change Password…") { addPassword(result.candidate) }
+                    .controlSize(.small)
+            } else if result.hotspot, !result.succeeded {
+                wifiSettingsButton
+            }
         } else if let hotspot = model.hotspotOffer {
             VStack(alignment: .leading, spacing: 6) {
-                Label("Join personal hotspot \(hotspot.name)? It uses cellular data.", systemImage: "personalhotspot")
+                Label("Use \(hotspot.name)’s hotspot? It uses cellular data.", systemImage: "personalhotspot")
                     .font(.callout)
                     .fixedSize(horizontal: false, vertical: true)
                 if let reason = model.hotspotOfferIneligibility(hotspot) {
                     Text(reason.rawValue).font(.caption).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
-                    Button("Not now") { model.declineHotspotOffer() }
-                        .controlSize(.small)
+                    HStack {
+                        passwordButton(for: reason, candidate: hotspot)
+                        Button("Not Now") { model.declineHotspotOffer() }
+                    }
+                    .controlSize(.small)
                 } else {
                     HStack {
                         Button("Switch") { model.acceptHotspotOffer() }
                             .keyboardShortcut(.defaultAction)
-                        Button("Not now") { model.declineHotspotOffer() }
+                        Button("Not Now") { model.declineHotspotOffer() }
                     }
                     .controlSize(.small)
                 }
             }
-        } else if let network = recommendedNetwork, !model.mock, model.manualSwitchingEnabled || model.automaticHold != nil {
+        } else if let network = recommendedNetwork, !model.mock {
             VStack(alignment: .leading, spacing: 4) {
                 if let hold = model.automaticHold, !(model.manualSwitchingEnabled && hold.isIneligible) {
                     Text(hold.explanation).font(.caption).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
+                    if case .ineligible(let reason) = hold { passwordButton(for: reason, candidate: network) }
+                } else if !model.manualSwitchingEnabled, model.switchingMode == .monitorOnly {
+                    Text("Choose it from the macOS Wi-Fi menu, or let SwitchNET do it.")
+                        .font(.caption).foregroundStyle(.secondary)
+                    Button("Set Up Switching…") { showPane(.switching) }
+                        .controlSize(.small)
                 }
                 if model.manualSwitchingEnabled {
                     if let reason = model.manualSwitchIneligibility(to: network) {
                         Text(reason.rawValue).font(.caption).foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
+                        passwordButton(for: reason, candidate: network)
                     } else {
                         Button("Switch to \(network.name)") { model.switchNetwork(to: network) }
-                            .help("Joins this network once using its SwitchNET stored copy. If it fails, your Mac goes back to the current network.")
+                            .buttonStyle(.borderedProminent)
+                            .help("If this doesn’t work, your Mac goes back to the current network.")
                         if !model.canRestoreCurrentNetwork {
-                            Text("The current network's password isn't saved in SwitchNET. If the switch fails, macOS reconnects you, which can take up to a minute.")
+                            Text("If this doesn’t work, going back to your current network can take up to a minute.")
                                 .font(.caption).foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
@@ -304,7 +356,7 @@ struct QuickLookPopover: View {
             }
         } else if model.link.state == .disconnected, model.known.isEmpty, !model.mock {
             VStack(alignment: .leading, spacing: 4) {
-                Text("No saved network is visible. A phone hotspot that stopped broadcasting appears in Wi-Fi Settings.")
+                Text("To use your phone’s hotspot, choose it in Wi-Fi Settings.")
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 wifiSettingsButton
@@ -312,21 +364,41 @@ struct QuickLookPopover: View {
         }
     }
 
+    /// Leads from "you need a password" straight to entering it.
+    @ViewBuilder private func passwordButton(for reason: ManualSwitching.Ineligible, candidate: NetworkID) -> some View {
+        let network: NetworkID? = switch reason {
+        case .candidateCopy: candidate
+        case .previousCopy: model.link.network
+        default: nil
+        }
+        if let network {
+            Button("Add Password…") { addPassword(network) }
+                .controlSize(.small)
+        }
+    }
+
     private var decisionSymbol: String {
         switch model.decision {
-        case .recommend: "info.circle.fill"
-        case .evaluating: "waveform.path"
-        case .stay, .waiting: "info.circle"
+        case .recommend: "star.fill"
+        case .evaluating: "hourglass"
+        case .stay: goodConnection ? "checkmark.circle.fill" : "info.circle"
+        case .waiting: "info.circle"
         }
+    }
+
+    private var goodConnection: Bool {
+        model.link.state == .connected && !model.localNetwork.isDegraded
+            && model.link.signal.rssi.map { Double($0) >= model.policy.weakThreshold } ?? false
     }
 
     private var actions: some View {
         VStack(alignment: .leading, spacing: 9) {
             HStack(spacing: 7) {
                 Button(action: model.scanNow) {
-                    Label(model.scanning ? "Scanning…" : "Scan Now", systemImage: "arrow.clockwise")
+                    Label(model.scanning ? "Looking…" : "Look Again", systemImage: "arrow.clockwise")
                 }
                 .disabled(!scanAvailable)
+                .help("Look for nearby networks now")
                 Divider().frame(height: 15)
                 Button(action: history) {
                     Label("History", systemImage: "clock")
