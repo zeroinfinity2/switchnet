@@ -123,7 +123,7 @@ struct NetworkCredentialStorageView: View {
                 Text("Wi-Fi passwords are 8–63 characters, or 64 hexadecimal digits.")
                     .font(.callout).foregroundStyle(.secondary)
             }
-            Text("SwitchNET can't check the password until it switches. A wrong password shows up as a failed switch, and SwitchNET then rejoins your current network.")
+            Text("SwitchNET can't check the password until it switches. A wrong password shows up as a failed switch, and your Mac then goes back to your current network.")
                 .font(.caption).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             HStack {

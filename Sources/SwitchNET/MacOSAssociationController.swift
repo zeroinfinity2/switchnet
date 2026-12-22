@@ -33,6 +33,22 @@ struct MacOSAssociationController: AssociationController {
         return await localProvider.sample(connected: connected, interface: interface, hasRouter: await Self.hasRouter())
     }
 
+    func restartWiFi() async -> Bool {
+        await withCheckedContinuation { continuation in
+            queue.async {
+                // If Wi-Fi is already off, the user turned it off. Leave it off.
+                guard let interface = CWWiFiClient.shared().interface(), interface.powerOn(),
+                      (try? interface.setPower(false)) != nil else { return continuation.resume(returning: false) }
+                // Never leave Wi-Fi off because one call failed.
+                for _ in 0..<5 {
+                    Thread.sleep(forTimeInterval: 2)
+                    if (try? interface.setPower(true)) != nil { return continuation.resume(returning: true) }
+                }
+                continuation.resume(returning: false)
+            }
+        }
+    }
+
     private static func associate(_ target: NetworkID, source: AssociationCredentialSource,
                                   keychain: MacOSCredentialKeychain) -> AssociationAttempt {
         guard let interface = CWWiFiClient.shared().interface(), interface.powerOn() else {

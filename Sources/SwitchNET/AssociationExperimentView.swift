@@ -20,7 +20,7 @@ struct AssociationExperimentView: View {
 
     var body: some View {
         Section("One-shot association experiment") {
-            Text("Joins one saved network you choose, once, to collect hardware evidence. If the join, connection check or local IP check fails, SwitchNET tries once to rejoin your current network. Keep a backup connection ready, and know how to pick a network in Control Center.")
+            Text("Joins one saved network you choose, once, to collect hardware evidence. If the join, connection check or local IP check fails, SwitchNET tries once to rejoin your current network, or lets macOS reconnect if its password isn't saved in SwitchNET. Keep a backup connection ready, and know how to pick a network in Control Center.")
                 .foregroundStyle(.secondary)
             if model.mock {
                 Text("Available during live monitoring only.").foregroundStyle(.secondary)
@@ -101,7 +101,7 @@ struct AssociationExperimentView: View {
 
     private func needsManualRecovery(_ outcome: AssociationExperiment.Outcome) -> Bool {
         switch outcome {
-        case .failed(_, .restorationFailed), .failed(_, .notAttempted): true
+        case .failed(_, .restorationFailed), .failed(_, .notAttempted), .failed(_, .leftOnCandidate), .failed(_, .notReconnected): true
         default: false
         }
     }

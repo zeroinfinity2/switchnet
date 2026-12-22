@@ -21,9 +21,11 @@ public enum ManualSwitching {
         case busy = "Monitoring is busy."
     }
 
+    /// - Parameter requiresPreviousCopy: False only for a switch the user clicks. Without the current network's copy,
+    ///   a failed switch relies on macOS to reconnect, so automatic switching always requires it.
     public static func check(enabled: Bool, previous: NetworkID?, candidate: NetworkID, stored: Set<NetworkID>,
                              policy: SwitchingPolicy, vpnStatus: VPNStatus, busy: Bool,
-                             disconnected: Bool = false) -> Ineligible? {
+                             disconnected: Bool = false, requiresPreviousCopy: Bool = true) -> Ineligible? {
         guard enabled else { return .disabled }
         // A join from a disconnected Wi-Fi interface has nothing to restore, so needs no previous copy.
         guard previous != nil || disconnected else { return .notConnected }
@@ -32,7 +34,7 @@ public enum ManualSwitching {
         guard AssociationScope.securityTypes.contains(candidate.security),
               previous.map({ AssociationScope.securityTypes.contains($0.security) }) ?? true else { return .security }
         guard stored.contains(candidate) else { return .candidateCopy }
-        guard previous.map(stored.contains) ?? true else { return .previousCopy }
+        guard !requiresPreviousCopy || previous.map(stored.contains) ?? true else { return .previousCopy }
         guard vpnStatus == .notDetected else { return .vpn }
         guard !busy else { return .busy }
         return nil

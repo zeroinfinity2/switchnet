@@ -21,10 +21,13 @@ public protocol AssociationController: Sendable {
     func associate(to network: NetworkID, using source: AssociationCredentialSource) async -> AssociationAttempt
     func link() async -> Link
     func localNetwork() async -> LocalNetworkStatus
+    /// Turns Wi-Fi off and on so macOS picks a saved network again. False if Wi-Fi could not be restarted.
+    func restartWiFi() async -> Bool
 }
 
 /// Runs a single foreground association to an approved candidate and, if the candidate is not
-/// verified, tries the approved previous network once. It never retries unattended and never
+/// verified, tries the approved previous network once, or lets macOS reconnect when SwitchNET has no
+/// password for it. It never retries unattended and never
 /// restores over a network the user chose.
 public actor AssociationExperiment {
     public enum Failure: Equatable, Sendable {
@@ -37,6 +40,10 @@ public actor AssociationExperiment {
 
     public enum Recovery: Equatable, Sendable {
         case restored, previousConnectionRetained, restorationFailed(AssociationAttempt), notAttempted
+        /// macOS connected to the candidate instead of the previous network.
+        case leftOnCandidate
+        /// macOS did not reconnect to any network in time.
+        case notReconnected
     }
 
     public enum Outcome: Equatable, Sendable {
@@ -58,6 +65,9 @@ public actor AssociationExperiment {
         case requestedRestoration(AssociationCredentialSource)
         case restorationReturned(AssociationAttempt, milliseconds: Int)
         case verifiedRestoration
+        /// No stored copy exists for the previous network, so SwitchNET leaves reconnecting to macOS.
+        case waitingForMacOS
+        case restartedWiFi
         case userChangedConnection
         case guardrailTripped
         case stopRequested
@@ -74,6 +84,10 @@ public actor AssociationExperiment {
         public var verification: Duration = .seconds(15)
         public var localConfiguration: Duration = .seconds(20)
         public var poll: Duration = .milliseconds(500)
+        /// How long macOS gets to reconnect by itself after a failed join drops the link. It took 2 seconds when measured.
+        public var reconnection: Duration = .seconds(15)
+        /// How long macOS gets to reconnect after a Wi-Fi restart.
+        public var restart: Duration = .seconds(30)
         /// Waits before each retry of a join that macOS rejected as busy (EBUSY).
         public var busyRetries: [Duration] = [.seconds(2), .seconds(4)]
         public init() {}
@@ -94,8 +108,9 @@ public actor AssociationExperiment {
 
     /// - Parameter guardrails: Returns false after sleep, permission, VPN or monitoring changes.
     /// - Parameter previous: nil joins from a disconnected state, with no restoration.
+    /// - Parameter restorationSource: nil leaves reconnecting to macOS. A join without a password fails with -3900.
     public func run(previous: NetworkID?, candidate: NetworkID, source: AssociationCredentialSource,
-                    restorationSource: AssociationCredentialSource,
+                    restorationSource: AssociationCredentialSource?,
                     guardrails: @escaping @Sendable () async -> Bool) async -> Result {
         guard !running else { return Result(outcome: .busy, steps: []) }
         running = true
@@ -121,11 +136,11 @@ public actor AssociationExperiment {
         }
         guard attempt == .requested else {
             return await recover(.association(attempt), previous: previous, candidate: candidate,
-                                 restorationSource: restorationSource, steps: steps)
+                                 restorationSource: restorationSource, guardrails: guardrails, steps: steps)
         }
         if stopRequested {
             return await recover(.stopped, previous: previous, candidate: candidate,
-                                 restorationSource: restorationSource, steps: steps + [.stopRequested])
+                                 restorationSource: restorationSource, guardrails: guardrails, steps: steps + [.stopRequested])
         }
 
         switch await waitForNetwork(candidate, allowed: allowed) {
@@ -135,7 +150,7 @@ public actor AssociationExperiment {
             return Result(outcome: .supersededByUser, steps: steps + [.userChangedConnection])
         case .timedOut:
             return await recover(.verification, previous: previous, candidate: candidate,
-                                 restorationSource: restorationSource, steps: steps)
+                                 restorationSource: restorationSource, guardrails: guardrails, steps: steps)
         }
 
         let bssid = await controller.link().bssid
@@ -153,7 +168,7 @@ public actor AssociationExperiment {
         }
         guard local.state == .configured else {
             return await recover(.localConfiguration(local.state), previous: previous, candidate: candidate,
-                                 restorationSource: restorationSource, steps: steps)
+                                 restorationSource: restorationSource, guardrails: guardrails, steps: steps)
         }
         steps.append(.verifiedLocalConfiguration(local))
         return Result(outcome: .accepted(bssid: bssid, local: local), steps: steps)
@@ -182,8 +197,8 @@ public actor AssociationExperiment {
 
     private enum Wait { case reached(Link), userChanged, timedOut }
 
-    private func waitForNetwork(_ target: NetworkID, allowed: Set<NetworkID>) async -> Wait {
-        let deadline = ContinuousClock.now + timing.verification
+    private func waitForNetwork(_ target: NetworkID, allowed: Set<NetworkID>, timeout: Duration? = nil) async -> Wait {
+        let deadline = ContinuousClock.now + (timeout ?? timing.verification)
         while true {
             let link = await controller.link()
             if link.network == target { return .reached(link) }
@@ -194,7 +209,8 @@ public actor AssociationExperiment {
     }
 
     private func recover(_ failure: Failure, previous: NetworkID?, candidate: NetworkID,
-                         restorationSource: AssociationCredentialSource, steps: [Step]) async -> Result {
+                         restorationSource: AssociationCredentialSource?,
+                         guardrails: @Sendable () async -> Bool, steps: [Step]) async -> Result {
         var steps = steps
         let current = await controller.link().network
         guard let previous else {
@@ -209,6 +225,10 @@ public actor AssociationExperiment {
         if let current, current != candidate {
             return Result(outcome: .supersededByUser, steps: steps + [.userChangedConnection])
         }
+        guard let restorationSource else {
+            return await reconnectThroughMacOS(failure, previous: previous, candidate: candidate,
+                                               joinedCandidate: current == candidate, guardrails: guardrails, steps: steps)
+        }
         steps.append(.requestedRestoration(restorationSource))
         let attempt = await associate(previous, using: restorationSource, steps: &steps, returned: Step.restorationReturned)
         guard attempt == .requested else {
@@ -222,6 +242,47 @@ public actor AssociationExperiment {
             return Result(outcome: .supersededByUser, steps: steps + [.userChangedConnection])
         case .timedOut:
             return Result(outcome: .failed(failure, .restorationFailed(.requested)), steps: steps)
+        }
+    }
+
+    /// Restores without a password. macOS reconnects by itself once the link is down, so wait first and
+    /// restart Wi-Fi only if it doesn't, or if the Mac is still on a candidate that did not work.
+    private func reconnectThroughMacOS(_ failure: Failure, previous: NetworkID, candidate: NetworkID, joinedCandidate: Bool,
+                                       guardrails: @Sendable () async -> Bool, steps: [Step]) async -> Result {
+        var steps = steps
+        if !joinedCandidate {
+            steps.append(.waitingForMacOS)
+            switch await waitForNetwork(previous, allowed: [candidate, previous], timeout: timing.reconnection) {
+            case .reached:
+                return Result(outcome: .failed(failure, .restored), steps: steps + [.verifiedRestoration])
+            case .userChanged:
+                return Result(outcome: .supersededByUser, steps: steps + [.userChangedConnection])
+            case .timedOut: break
+            }
+        }
+        // Time has passed since the last check. Never restart Wi-Fi during sleep or after the user turned it off.
+        guard await guardrails() else {
+            return Result(outcome: .failed(.guardrail, .notAttempted), steps: steps + [.guardrailTripped])
+        }
+        let link = await controller.link()
+        if !joinedCandidate, link.network == candidate {
+            return Result(outcome: .failed(failure, .leftOnCandidate), steps: steps)
+        }
+        guard link.state == .connected || link.state == .disconnected else {
+            return Result(outcome: .failed(failure, .notReconnected), steps: steps)
+        }
+        steps.append(.restartedWiFi)
+        guard await controller.restartWiFi() else {
+            return Result(outcome: .failed(failure, .notReconnected), steps: steps)
+        }
+        switch await waitForNetwork(previous, allowed: [candidate, previous], timeout: timing.restart) {
+        case .reached:
+            return Result(outcome: .failed(failure, .restored), steps: steps + [.verifiedRestoration])
+        case .userChanged:
+            return Result(outcome: .supersededByUser, steps: steps + [.userChangedConnection])
+        case .timedOut:
+            let onCandidate = await controller.link().network == candidate
+            return Result(outcome: .failed(failure, onCandidate ? .leftOnCandidate : .notReconnected), steps: steps)
         }
     }
 
@@ -263,6 +324,8 @@ public enum AssociationExperimentText {
             case .previousConnectionRetained: "the previous connection was kept"
             case .restorationFailed(let attempt): "restoring the previous network failed: \(Self.attempt(attempt))"
             case .notAttempted: "no restoration was attempted"
+            case .leftOnCandidate: "macOS stayed on the new network. To go back, choose the previous one from the Wi-Fi menu"
+            case .notReconnected: "macOS has not reconnected. Choose a network from the Wi-Fi menu"
             }
             return "\(reason); \(after)"
         }
@@ -279,6 +342,8 @@ public enum AssociationExperimentText {
         case .requestedRestoration(let source): "Asked macOS to rejoin \(previous) using the \(source.rawValue)."
         case let .restorationReturned(attempt, ms): "Rejoin call returned after \(ms) ms: \(Self.attempt(attempt))."
         case .verifiedRestoration: "Reconnected to \(previous)."
+        case .waitingForMacOS: "No SwitchNET password is saved for \(previous), so SwitchNET waited for macOS to reconnect."
+        case .restartedWiFi: "Turned Wi-Fi off and on so macOS could reconnect."
         case .userChangedConnection: "The connection changed to another network, so SwitchNET stopped without restoring."
         case .guardrailTripped: "Sleep, permissions, VPN or monitoring changed, so SwitchNET stopped."
         case .stopRequested: "Stop requested; it took effect after the join call returned."

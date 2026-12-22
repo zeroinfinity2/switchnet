@@ -293,7 +293,12 @@ struct QuickLookPopover: View {
                             .fixedSize(horizontal: false, vertical: true)
                     } else {
                         Button("Switch to \(network.name)") { model.switchNetwork(to: network) }
-                            .help("Joins this network once using its SwitchNET stored copy. If it fails, SwitchNET rejoins the current network.")
+                            .help("Joins this network once using its SwitchNET stored copy. If it fails, your Mac goes back to the current network.")
+                        if !model.canRestoreCurrentNetwork {
+                            Text("The current network's password isn't saved in SwitchNET. If the switch fails, macOS reconnects you, which can take up to a minute.")
+                                .font(.caption).foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     }
                 }
             }

@@ -79,7 +79,7 @@ struct SettingsView: View {
             Toggle("Manual switching", isOn: $model.manualSwitchingEnabled)
                 .toggleStyle(.switch)
                 .disabled(model.mock)
-            Text("Shows a Switch button in the menu bar when SwitchNET recommends a network. Switching, manual or automatic, needs both networks' passwords saved under Networks › Passwords for switching, because macOS does not share its saved passwords with apps.")
+            Text("Shows a Switch button in the menu bar when SwitchNET recommends a network. Save the password of each network you switch to under Networks › Passwords for switching, because macOS does not share its saved passwords with apps. Automatic switching also needs the current network's password.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
             Picker("Menu bar", selection: $model.menuText) {

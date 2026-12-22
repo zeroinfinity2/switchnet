@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Let a manual switch start without a saved password for the current network. If the switch fails, SwitchNET waits for macOS to reconnect, turns Wi-Fi off and on once if it doesn't, and says so if the Mac ends up on the new network or offline. Automatic switching and hotspot offers still need both passwords.
+
 ## v1.0.1 · 2026-12-21
 
 - Strip debug symbols from the release download, which held the build folder's path.

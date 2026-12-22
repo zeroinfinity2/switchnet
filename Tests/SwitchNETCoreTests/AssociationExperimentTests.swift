@@ -16,6 +16,12 @@ private actor FakeController: AssociationController {
     var local: LocalNetworkStatus
     var requests: [(NetworkID, AssociationCredentialSource)] = []
     var onAssociate: (@Sendable () async -> Void)?
+    /// Where macOS lands by itself after this many link reads with no connection.
+    var reconnect: (after: Int, to: NetworkID)?
+    /// Where macOS lands after a Wi-Fi restart. nil: the restart fails. .some(nil): nothing reconnects.
+    var restartLandsOn: NetworkID??
+    var restarts = 0
+    var radioOff = false
 
     init(current: NetworkID?, joins: [Join], local: LocalNetworkStatus = configured) {
         self.current = current
@@ -33,8 +39,24 @@ private actor FakeController: AssociationController {
         return join.attempt
     }
 
+    func setReconnect(after reads: Int, to network: NetworkID) { reconnect = (reads, network) }
+    func setRestart(landsOn network: NetworkID?) { restartLandsOn = .some(network) }
+    func turnRadioOff() { radioOff = true }
+    func restartCount() -> Int { restarts }
+
+    func restartWiFi() -> Bool {
+        restarts += 1
+        guard let landsOn = restartLandsOn else { return false }
+        current = landsOn
+        return true
+    }
+
     func link() -> Link {
-        Link(state: current == nil ? .disconnected : .connected, network: current, bssid: current == nil ? nil : "aa:bb")
+        if radioOff { return Link(state: .disabled) }
+        if current == nil, let (reads, network) = reconnect {
+            if reads <= 0 { current = network; reconnect = nil } else { reconnect = (reads - 1, network) }
+        }
+        return Link(state: current == nil ? .disconnected : .connected, network: current, bssid: current == nil ? nil : "aa:bb")
     }
 
     func localNetwork() -> LocalNetworkStatus { local }
@@ -48,6 +70,8 @@ private func fastTiming() -> AssociationExperiment.Timing {
     timing.localConfiguration = .milliseconds(30)
     timing.poll = .milliseconds(5)
     timing.busyRetries = [.milliseconds(5), .milliseconds(5)]
+    timing.reconnection = .milliseconds(30)
+    timing.restart = .milliseconds(30)
     return timing
 }
 
@@ -206,5 +230,102 @@ private actor Counter {
         let controller = FakeController(current: home, joins: [])
         #expect(await runDisconnected(controller).outcome == .connectionChanged)
         #expect(await controller.requestCount() == 0)
+    }
+}
+
+/// Manual switches may start without a stored copy of the current network; macOS then does the reconnecting.
+@Suite struct ReconnectThroughMacOSTests {
+    private let wrongPassword = AssociationAttempt.failed(domain: "com.apple.wifi.apple80211API.error", code: -3900)
+
+    private func run(_ controller: FakeController, guardrails: @escaping @Sendable () async -> Bool = { true })
+        async -> AssociationExperiment.Result {
+        await AssociationExperiment(controller: controller, timing: fastTiming())
+            .run(previous: home, candidate: office, source: .storedCopy, restorationSource: nil, guardrails: guardrails)
+    }
+
+    private func droppedLink() -> FakeController {
+        FakeController(current: home, joins: [.init(attempt: wrongPassword, landsOn: .some(nil))])
+    }
+
+    @Test func waitsForMacOSAfterAFailedJoinWithoutJoiningAgain() async {
+        let controller = droppedLink()
+        await controller.setReconnect(after: 2, to: home)
+        let result = await run(controller)
+        #expect(result.outcome == .failed(.association(wrongPassword), .restored))
+        #expect(result.steps.suffix(2) == [.waitingForMacOS, .verifiedRestoration])
+        #expect(await controller.requestCount() == 1)
+        #expect(await controller.restartCount() == 0)
+    }
+
+    @Test func restartsWiFiOnceWhenMacOSDoesNotReconnect() async {
+        let controller = droppedLink()
+        await controller.setRestart(landsOn: home)
+        let result = await run(controller)
+        #expect(result.outcome == .failed(.association(wrongPassword), .restored))
+        #expect(result.steps.contains(.restartedWiFi))
+        #expect(await controller.restartCount() == 1)
+    }
+
+    @Test func aCandidateWithoutLocalIPIsLeftThroughARestart() async {
+        let controller = FakeController(current: home, joins: [], local: selfAssigned)
+        await controller.setRestart(landsOn: home)
+        let result = await run(controller)
+        #expect(result.outcome == .failed(.localConfiguration(.selfAssigned), .restored))
+        #expect(!result.steps.contains(.waitingForMacOS))
+        #expect(await controller.restartCount() == 1)
+    }
+
+    @Test func reportsWhenMacOSPicksTheFailedCandidateAgain() async {
+        let controller = FakeController(current: home, joins: [], local: selfAssigned)
+        await controller.setRestart(landsOn: office)
+        #expect(await run(controller).outcome == .failed(.localConfiguration(.selfAssigned), .leftOnCandidate))
+        #expect(await controller.restartCount() == 1)
+    }
+
+    @Test func doesNotRestartWhenMacOSJoinedTheCandidateItself() async {
+        let controller = droppedLink()
+        await controller.setReconnect(after: 2, to: office)
+        #expect(await run(controller).outcome == .failed(.association(wrongPassword), .leftOnCandidate))
+        #expect(await controller.restartCount() == 0)
+    }
+
+    @Test func reportsWhenNothingReconnects() async {
+        let failedRestart = droppedLink()
+        #expect(await run(failedRestart).outcome == .failed(.association(wrongPassword), .notReconnected))
+        let noNetwork = droppedLink()
+        await noNetwork.setRestart(landsOn: nil)
+        #expect(await run(noNetwork).outcome == .failed(.association(wrongPassword), .notReconnected))
+        #expect(await noNetwork.restartCount() == 1)
+    }
+
+    @Test func anotherNetworkIsNeverOverridden() async {
+        let controller = droppedLink()
+        await controller.setReconnect(after: 2, to: other)
+        #expect(await run(controller).outcome == .supersededByUser)
+        #expect(await controller.restartCount() == 0)
+    }
+
+    @Test func neverTurnsWiFiBackOnAfterTheUserTurnedItOff() async {
+        let controller = droppedLink()
+        await controller.setOnAssociate { await controller.turnRadioOff() }
+        await controller.setRestart(landsOn: home)
+        #expect(await run(controller).outcome == .failed(.association(wrongPassword), .notReconnected))
+        #expect(await controller.restartCount() == 0)
+    }
+
+    @Test func guardrailsAreCheckedAgainBeforeARestart() async {
+        let controller = droppedLink()
+        await controller.setRestart(landsOn: home)
+        let calls = Counter()
+        // Before the join, after it, then before the restart.
+        let result = await run(controller, guardrails: { await calls.next() < 3 })
+        #expect(result.outcome == .failed(.guardrail, .notAttempted))
+        #expect(await controller.restartCount() == 0)
+    }
+
+    @Test func aConnectionThatWasKeptNeedsNoReconnect() async {
+        let controller = FakeController(current: home, joins: [.init(attempt: wrongPassword, landsOn: nil)])
+        #expect(await run(controller).outcome == .failed(.association(wrongPassword), .previousConnectionRetained))
+        #expect(await controller.restartCount() == 0)
     }
 }

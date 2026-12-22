@@ -328,10 +328,14 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
     func manualSwitchIneligibility(to candidate: NetworkID) -> ManualSwitching.Ineligible? {
         ManualSwitching.check(enabled: manualSwitchingEnabled && !mock, previous: link.network, candidate: candidate,
                               stored: credentialStorage.storedNetworks, policy: policy, vpnStatus: vpnStatus,
-                              busy: associationRunning || switchPending || sleeping)
+                              busy: associationRunning || switchPending || sleeping, requiresPreviousCopy: false)
     }
 
-    /// A user-initiated switch to a recommended network, using stored copies for the join and any restoration.
+    /// Whether SwitchNET can rejoin the current network itself. Otherwise a failed manual switch relies on macOS.
+    var canRestoreCurrentNetwork: Bool { link.network.map(credentialStorage.storedNetworks.contains) ?? false }
+
+    /// A user-initiated switch to a recommended network, using its stored copy. A failed switch goes back with the
+    /// current network's copy if there is one, and otherwise through macOS.
     func switchNetwork(to candidate: NetworkID) {
         guard manualSwitchIneligibility(to: candidate) == nil else { return }
         performSwitch(to: candidate, automatic: false)
@@ -540,8 +544,8 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
                                                        policy: policy, vpnStatus: vpn,
                                                        allowDisconnected: allowDisconnected)
         guard token == generation, report.issues.isEmpty else { return .notReady(report) }
-        let restorationSource: AssociationCredentialSource =
-            previous.map(credentialStorage.storedNetworks.contains) ?? true ? .storedCopy : .systemManaged
+        let restorationSource: AssociationCredentialSource? =
+            previous.map(credentialStorage.storedNetworks.contains) ?? true ? .storedCopy : nil
         let vpnProvider = vpnProvider
         let result = await associationExperiment.run(
             previous: previous, candidate: candidate, source: source, restorationSource: restorationSource,

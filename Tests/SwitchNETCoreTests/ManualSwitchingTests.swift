@@ -17,6 +17,14 @@ import Testing
     @Test func offByDefaultSetting() { #expect(check(enabled: false) == .disabled) }
     @Test func requiresCandidateCopy() { #expect(check(stored: [home]) == .candidateCopy) }
     @Test func requiresPreviousCopyForRestoration() { #expect(check(stored: [office]) == .previousCopy) }
+    @Test func aClickedSwitchNeedsOnlyTheCandidateCopy() {
+        func clicked(stored: Set<NetworkID>) -> ManualSwitching.Ineligible? {
+            ManualSwitching.check(enabled: true, previous: home, candidate: office, stored: stored, policy: SwitchingPolicy(),
+                                  vpnStatus: .notDetected, busy: false, requiresPreviousCopy: false)
+        }
+        #expect(clicked(stored: [office]) == nil)
+        #expect(clicked(stored: [home]) == .candidateCopy)
+    }
     @Test func currentNetworkIsNotACandidate() { #expect(check(candidate: home) == .alreadyConnected) }
     @Test func vpnBlocks() { #expect(check(vpn: .possible) == .vpn) }
     @Test func busyBlocks() { #expect(check(busy: true) == .busy) }
