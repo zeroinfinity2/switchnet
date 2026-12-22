@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased · v1.0.1
+## v1.0.1 · 2026-12-21
 
 - Recover from a very weak connection in every optimization profile. A usable saved network at least 20 dB stronger now qualifies without history, unless the current link still runs at more than half its estimated speed; Latency and Reliability previously stayed on the weak connection.
 - Stop failed readiness checks from using up the 3 automatic attempts. SwitchNET now also probes by name for a weak current network the scan missed, and waits 2 minutes before rechecking the same network.

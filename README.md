@@ -11,12 +11,12 @@ Requires macOS 14 or later on an Apple Silicon Mac.
 
 ## Download and install
 
-1. Download **SwitchNET-1.0.0.dmg** from the [latest release](https://github.com/zeroinfinity2/switchnet/releases/latest).
+1. Download the **SwitchNET** disk image (.dmg) from the [latest release](https://github.com/zeroinfinity2/switchnet/releases/latest).
 2. Open it and drag **SwitchNET** onto **Applications**.
-3. Open SwitchNET from Applications. macOS blocks it the first time because it isn't notarized by Apple. Open **System Settings › Privacy & Security**, scroll down and choose **Open Anyway** next to SwitchNET, then confirm. This is needed only once.
+3. Open SwitchNET from Applications. macOS blocks it the first time because it isn't notarized by Apple. Open **System Settings › Privacy & Security**, scroll down and choose **Open Anyway** next to SwitchNET, then confirm. This is needed once for each version you install.
 4. Click the arrows in the menu bar and choose **Allow Wi-Fi Identification**. macOS requires Location Services for apps to read Wi-Fi network names; SwitchNET does not use your location.
 
-To update, quit SwitchNET and drag the new version over the old one.
+To update, quit SwitchNET and drag the new version over the old one. Because releases are not notarized, macOS may treat an update as a new app: choose **Open Anyway** again, and allow Location Services and Keychain access again if asked. Your settings, history and saved passwords stay.
 
 ## Build from source
 
