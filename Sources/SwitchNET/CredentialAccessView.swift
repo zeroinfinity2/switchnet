@@ -89,7 +89,7 @@ struct CredentialAccessView: View {
         case .interactionUnavailable: "macOS could not request authorization in this context."
         case .noCredentialReturned: "The lookup succeeded but returned no credential."
         case .unknownNetwork: "The selected saved profile is no longer available."
-        case .unsupportedNetwork: "This experiment supports personal-network passwords only."
+        case .unsupportedNetwork: "This experiment supports WPA2, WPA/WPA2 and WPA2/WPA3 Personal networks only."
         case .profilesUnavailable: "Saved network profiles could not be read."
         case .excluded: "The selected network is excluded."
         case .unavailable: "Credential access is unavailable in this environment."

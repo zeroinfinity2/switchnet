@@ -95,7 +95,7 @@ On December 21, 2026 the development Mac was connected to an iPhone Personal Hot
 
 ## v1.0.0 release checklist
 
-Run on the development Mac with the current dev build, Manual switching on, and SwitchNET stored copies for every network involved (Settings › Advanced › Per-network credential storage). Read results in the menu bar and Connection History. Each row takes a few minutes; rows can be done on different days.
+Run on the development Mac with the current dev build, Manual switching on, and SwitchNET stored copies for every network involved (Settings › Networks › Passwords for switching). Read results in the menu bar and Connection History. Each row takes a few minutes; rows can be done on different days.
 
 | # | Check | Steps | Pass |
 | --- | --- | --- | --- |

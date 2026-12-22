@@ -2,6 +2,11 @@
 
 ## Unreleased · v1.0.1
 
+- Recover from a very weak connection in every optimization profile. A usable saved network at least 20 dB stronger now qualifies without history, unless the current link still runs at more than half its estimated speed; Latency and Reliability previously stayed on the weak connection.
+- Stop failed readiness checks from using up the 3 automatic attempts. SwitchNET now also probes by name for a weak current network the scan missed, and waits 2 minutes before rechecking the same network.
+- Send the "Wi-Fi switched" notification even when SwitchNET hasn't checked notification permission since launch.
+- Offer to save passwords only for security types SwitchNET can join (WPA2, WPA/WPA2 and WPA2/WPA3 Personal).
+- Move saved passwords to Settings › Networks › Passwords for switching and rewrite the section in plain language: it explains why SwitchNET needs its own copy, leads with Enter Password…, marks networks with a saved password and names the buttons Check Password and Remove Password…. Refresh appears only in Developer mode.
 - Send one notification when SwitchNET acts on a recommendation: an automatic switch sends only "Wi-Fi switched", and a hotspot offer sends only its question, without the recommendation alert before it.
 
 ## v1.0.0 · 2026-12-21

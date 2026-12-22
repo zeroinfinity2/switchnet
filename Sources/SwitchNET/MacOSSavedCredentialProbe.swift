@@ -9,10 +9,8 @@ struct MacOSSavedCredentialProbe: SavedCredentialProbe {
     private let queue = DispatchQueue(label: "local.switchnet.credential-access", qos: .utility)
 
     static func supports(_ network: NetworkID) -> Bool {
-        switch CWSecurity(rawValue: network.security) {
-        case .wpaPersonal, .wpaPersonalMixed, .wpa2Personal, .personal, .wpa3Personal, .wpa3Transition: true
-        default: false
-        }
+        // Save only passwords the join path can use.
+        AssociationScope.securityTypes.contains(network.security)
     }
 
     static func securityLabel(_ network: NetworkID) -> String {

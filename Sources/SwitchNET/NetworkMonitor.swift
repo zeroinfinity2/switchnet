@@ -461,7 +461,6 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
             automaticHold = nil
             // The "Wi-Fi switched" notification replaces the recommendation alert queued by this decision.
             recommendationNotifications.cancelDelivery()
-            automaticAttempts.append(.now)
             performSwitch(to: candidate, automatic: true)
         }
     }
@@ -474,14 +473,19 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
         Task {
             let run = await join(candidate, source: .storedCopy, allowDisconnected: allowDisconnected)
             if case .finished(let result) = run {
+                if automatic { automaticAttempts.append(.now) }
                 if case .accepted = result.outcome { ownJoin = candidate } else { ownJoin = previous }
                 if !automatic, case .accepted = result.outcome { userChoiceAt = .now }
             }
             switchPending = false
             var message: String
             var succeeded = false
+            var joinRan = true
             switch run {
             case .notReady(let report):
+                joinRan = false
+                // Nothing was joined, so this doesn't use up an attempt. Wait out the failure cooldown before rechecking.
+                if automatic { engine.lastFailure[candidate] = .now }
                 message = report?.issues.first.map { "Not switched: \($0.rawValue.lowercased())." }
                     ?? "Not switched: monitoring was busy. Try again."
             case .finished(let result):
@@ -498,7 +502,7 @@ final class NetworkMonitor: NSObject, CLLocationManagerDelegate {
             }
             manualSwitchResult = (candidate, message, succeeded, joiningHotspot)
             record(automatic ? .automaticSwitch : .manualSwitch, message)
-            if automatic { recommendationNotifications.announceAutomaticSwitch(message, succeeded: succeeded) }
+            if automatic, joinRan { recommendationNotifications.announceAutomaticSwitch(message, succeeded: succeeded) }
             try? await Task.sleep(for: .seconds(60))
             if manualSwitchResult?.message == message { manualSwitchResult = nil }
         }

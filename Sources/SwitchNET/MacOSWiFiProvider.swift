@@ -35,10 +35,12 @@ struct MacOSWiFiProvider: WiFiProvider {
                 let scannable = before.state == .connected || (allowDisconnected && before.state == .disconnected)
                 var scan = authorized && scannable ? try? Self.readScan() : nil
                 // A Mac connected on one band can skip channels of another in a general scan.
-                // Probe for a missing candidate by name before reporting it absent.
-                if let general = scan, !general.nearby.contains(where: { $0.network == candidate }),
-                   let directed = try? Self.readScan(ssid: candidate.ssid) {
-                    scan = Scan(known: general.known, nearby: general.nearby + directed.nearby)
+                // Probe by name for either network it missed, such as a weak current one, before reporting it absent.
+                for network in [candidate, before.network].compactMap({ $0 }) {
+                    if let general = scan, !general.nearby.contains(where: { $0.network == network }),
+                       let directed = try? Self.readScan(ssid: network.ssid) {
+                        scan = Scan(known: general.known, nearby: general.nearby + directed.nearby)
+                    }
                 }
                 let after = Self.readLink()
                 var report = AssociationPreflight(

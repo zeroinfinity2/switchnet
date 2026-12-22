@@ -79,7 +79,7 @@ struct SettingsView: View {
             Toggle("Manual switching", isOn: $model.manualSwitchingEnabled)
                 .toggleStyle(.switch)
                 .disabled(model.mock)
-            Text("Shows a Switch button in the menu bar when SwitchNET recommends a network. Switching, manual or automatic, needs a stored copy of both networks under Advanced › Per-network credential storage, because macOS does not share its saved passwords with apps.")
+            Text("Shows a Switch button in the menu bar when SwitchNET recommends a network. Switching, manual or automatic, needs both networks' passwords saved under Networks › Passwords for switching, because macOS does not share its saved passwords with apps.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
             Picker("Menu bar", selection: $model.menuText) {
@@ -177,6 +177,7 @@ struct SettingsView: View {
                 networkSettings(for: network)
             }
         }
+        NetworkCredentialStorageView(model: model)
         Section("Nearby Wi-Fi performance") {
             let candidates = model.nearbyAccessPoints.filter { !model.policy.excluded.contains($0.network) }
                 .sorted { ($0.signal.rssi ?? -200) > ($1.signal.rssi ?? -200) }
@@ -326,7 +327,6 @@ struct SettingsView: View {
     }
 
     @ViewBuilder private var advanced: some View {
-        NetworkCredentialStorageView(model: model)
         Section("Diagnostics") {
             if developerMode {
                 Picker("System logging", selection: $model.logging) {

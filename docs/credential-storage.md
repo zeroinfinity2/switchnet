@@ -2,15 +2,15 @@
 
 ## Use
 
-Open Settings → Advanced → Per-network credential storage during live monitoring. Choose a saved personal network and source keychain domain, then choose Import Saved Password… and confirm. The System domain worked in the user's previous retrieval experiment and may request Mac administrator authorization during import. Each network requires its own explicit import. The administrator password is handled by macOS and is never received or stored by SwitchNET.
+Open Settings → Networks → Passwords for switching during live monitoring. Choose a saved personal network and source keychain domain, then choose Import Saved Password… and confirm. The System domain worked in the user's previous retrieval experiment and may request Mac administrator authorization during import. Each network requires its own explicit import. The administrator password is handled by macOS and is never received or stored by SwitchNET.
 
 The import creates an encrypted generic-password item for SwitchNET in the user's default file-based Keychain, normally login. The original macOS Wi-Fi credential remains unchanged. The app never widens the original item's access controls, tries another source domain, joins a network or enables automatic switching. Stored copies are not synchronized to iCloud.
 
 To avoid the administrator dialog, choose Enter Password… instead. Copy the password from System Settings › Wi-Fi (… next to the network › Copy Password, confirmed with Touch ID) and paste it. SwitchNET checks only the WPA passphrase format (8–63 printable ASCII characters or 64 hexadecimal digits), stores it like an imported copy and clears the clipboard if it still holds that password. The password passes through the clipboard briefly, and SwitchNET cannot confirm it is correct until a switch; a wrong password appears as a failed switch followed by restoration. The entered bytes are handed to the Keychain worker once and zeroed afterwards; SwiftUI's text field and Foundation may keep transient copies, so secure erasure is not claimed.
 
-Choose Verify Stored Access to read and discard only the SwitchNET copy. Repeat this action, then quit and reopen the app and repeat it again. A metadata-only list restores the per-network opt-in state across launches. Verify does not call the CoreWLAN saved-password API. A successful read establishes access to the copy, not successful Wi-Fi association.
+Choose Check Password to read and discard only the SwitchNET copy. Repeat this action, then quit and reopen the app and repeat it again. A metadata-only list restores the per-network opt-in state across launches. Verify does not call the CoreWLAN saved-password API. A successful read establishes access to the copy, not successful Wi-Fi association.
 
-Choose Remove SwitchNET Copy… and confirm to delete that network's copy. This revokes opt-in storage while preserving the original saved Wi-Fi network and its password. Copies remain listed and removable even if the original profile is forgotten or excluded. To refresh a changed Wi-Fi password, explicitly remove and reimport the copy; duplicate imports never overwrite an existing entry. Excluding a network or clearing connection history does not delete its copy.
+Choose Remove Password… and confirm to delete that network's copy. This revokes opt-in storage while preserving the original saved Wi-Fi network and its password. Copies remain listed and removable even if the original profile is forgotten or excluded. To refresh a changed Wi-Fi password, explicitly remove and reimport the copy; duplicate imports never overwrite an existing entry. Excluding a network or clearing connection history does not delete its copy.
 
 ## Implementation
 

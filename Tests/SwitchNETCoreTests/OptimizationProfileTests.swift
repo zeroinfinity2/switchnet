@@ -88,6 +88,36 @@ struct OptimizationProfileTests {
             .stay("No eligible saved network has enough evidence of better performance."))
     }
 
+    @Test func everyProfileRecoversAVeryWeakLinkWithoutHistory() {
+        let scan = { (rssi: Int) in
+            Scan(known: [faster], nearby: [Candidate(network: faster, bssid: faster.name,
+                                                     signal: Signal(rssi: rssi, noise: -95, band: "5 GHz", channelWidthMHz: 80),
+                                                     supportedPHYs: [.wifi6])])
+        }
+        func decide(_ profile: OptimizationProfile, current: Int, candidate: Int, rate: Double = 0) -> Decision {
+            var policy = SwitchingPolicy()
+            policy.optimizationProfile = profile
+            var engine = SwitchingEngine()
+            _ = engine.evaluate(snapshot(0, rssi: current, rate: rate), freshScan: scan(candidate), policy: policy)
+            return engine.evaluate(snapshot(10, rssi: current, rate: rate), freshScan: scan(candidate), policy: policy)
+        }
+        for profile in [OptimizationProfile.latency, .reliability] {
+            #expect(decide(profile, current: -85, candidate: -55, rate: 12) ==
+                .recommend(faster, improvement: 30, basis: .recovery))
+        }
+        for profile in OptimizationProfile.allCases {
+            #expect(decide(profile, current: -85, candidate: -55) == .recommend(faster, improvement: 30, basis: .recovery))
+            // A weak link that still runs fast is not failing.
+            #expect(decide(profile, current: -85, candidate: -55, rate: 900) ==
+                .stay("No eligible saved network has enough evidence of better performance."))
+            // Under the 20 dB margin, or on a healthy link, recovery does not apply.
+            #expect(decide(profile, current: -74, candidate: -55) ==
+                .stay("No eligible saved network has enough evidence of better performance."))
+            #expect(decide(profile, current: -66, candidate: -40) ==
+                .stay("Current connection has a healthy signal. No verified performance advantage."))
+        }
+    }
+
     @Test func healthyLinkRequiresALargerPerformanceAdvantage() {
         var engine = SwitchingEngine()
         let profiles = observations

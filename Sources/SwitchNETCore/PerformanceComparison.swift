@@ -100,16 +100,20 @@ struct PerformanceComparison {
             scores.append(Contribution(basis: .signalStability, advantage: stability.gain * stability.confidence * weights.stability))
         }
 
+        let performanceGain = scores.reduce(0) { $0 + $1.advantage }
+        let recovery = performanceGain >= 0 && recovers(candidate, estimate: estimate, currentRate: currentRate,
+                                                         currentRSSI: currentRSSI, policy: policy)
+            ? Self(score: recoveryScore, basis: .recovery) : nil
+
         if let required = policy.optimizationProfile.requiredBasis,
            !scores.contains(where: { $0.basis.satisfies(required) && $0.advantage > 0 }) {
-            return nil
+            return recovery
         }
 
         // Use a higher switching penalty to preserve an already healthy link.
         let penalty = currentRSSI >= policy.weakThreshold ? 0.28 : 0.15
-        let performanceGain = scores.reduce(0) { $0 + $1.advantage }
         guard performanceGain > penalty,
-              let basis = scores.max(by: { $0.advantage < $1.advantage })?.basis else { return nil }
+              let basis = scores.max(by: { $0.advantage < $1.advantage })?.basis else { return recovery }
 
         // Advertised capability estimates help order qualified candidates, and cannot qualify a switch on their own.
         let potentialWeight: Double
@@ -120,7 +124,25 @@ struct PerformanceComparison {
         default: potentialWeight = 0
         }
         let score = performanceGain + potentialWeight - penalty
-        return score > 0 ? Self(score: score, basis: basis) : nil
+        return score > 0 ? Self(score: score, basis: basis) : recovery
+    }
+
+    /// Ranks recovery below any candidate with a verified advantage.
+    private static let recoveryScore = 0.001
+    /// How much stronger than a weak link a candidate must be to recover without a verified advantage, in dB.
+    static let recoveryMargin = 20.0
+
+    /// Whether a candidate can rescue a weak link in any profile, even with no history to compare.
+    /// A weak link that still runs fast is not failing, so a known live rate must be at most half the candidate's estimate.
+    private static func recovers(_ candidate: Candidate, estimate: CandidatePerformance, currentRate: Double?,
+                                 currentRSSI: Double, policy: SwitchingPolicy) -> Bool {
+        guard currentRSSI < policy.weakThreshold, let rssi = candidate.signal.rssi.map(Double.init),
+              rssi >= policy.weakThreshold, rssi - currentRSSI >= recoveryMargin,
+              case .estimated(let potential, _) = estimate.wifiPotential else { return false }
+        if let currentRate, currentRate > 0 {
+            guard let rate = LinkRateEstimate.rate(for: candidate), rate >= currentRate * 2 else { return false }
+        }
+        return potential != .limited
     }
 
     /// How much the current scan's evidence is trusted against history: an estimate, not a measurement.
