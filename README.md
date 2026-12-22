@@ -1,96 +1,172 @@
-# SwitchNET
+<p align="center">
+  <img src="docs/images/icon.png" width="112" alt="SwitchNET app icon">
+</p>
 
-**SwitchNET: Network Enhancement Tool** is a macOS menu bar app that keeps your Mac on the best Wi-Fi network it knows. It watches your connection, compares the saved networks around you, and recommends, asks or switches, as you choose.
+<h1 align="center">SwitchNET</h1>
 
-- Explains every recommendation: signal, link speed and history, not signal strength alone.
-- Three modes: **Monitor Only** (default), **Stay Connected** and **Automatic**.
-- Recognizes iPhone and Android personal hotspots and always asks before joining one.
-- Keeps everything on your Mac. No accounts, analytics or network traffic beyond optional checks you turn on.
+<p align="center">
+  <b>Better Wi-Fi, wherever you're working today.</b><br>
+  A small Mac menu bar app for people on the move.
+</p>
 
-Requires macOS 14 or later on an Apple Silicon Mac.
+<p align="center">
+  <a href="https://github.com/zeroinfinity2/switchnet/releases/latest"><b>Download for Mac</b></a>
+  &nbsp;·&nbsp;
+  <a href="#get-started">Get started</a>
+  &nbsp;·&nbsp;
+  <a href="#everyday-use">Everyday use</a>
+  &nbsp;·&nbsp;
+  <a href="#questions">Questions</a>
+</p>
 
-## Download and install
+<p align="center">
+  <img src="docs/images/menu.png" width="620" alt="The SwitchNET menu open under its two-arrow icon in the menu bar. It shows a strong connection to Corner Cafe, a colored signal meter, and two other saved networks nearby.">
+</p>
 
-1. Download the **SwitchNET** disk image (.dmg) from the [latest release](https://github.com/zeroinfinity2/switchnet/releases/latest).
+You find a seat, open your Mac, and it clings to the weak network by the door while a better one you already use is right there.
+
+SwitchNET watches your connection as you move. When one of your other networks would serve you better, it tells you, or switches for you. You decide which.
+
+## Made for days like these
+
+| Where you are | How SwitchNET helps |
+| --- | --- |
+| **At a cafe or shared office** | Spots when another network you use there is stronger. |
+| **Moving around a big house, campus or lodge** | Moves you off a fading signal to one that reaches you better. |
+| **Between places, with only your phone** | Offers your phone's hotspot when nothing better is around. It always asks first, because hotspots use cellular data. |
+| **Back in range of your Wi-Fi** | Can take you off your hotspot and back onto a saved network, to save data. |
+
+**Your networks stay your business.** There are no accounts, ads or tracking. Your passwords stay in your Mac's Keychain.
+
+## Get started
+
+You need a Mac with an Apple chip (M1 or later) and macOS 14 or later. Setup takes four steps, best done before you head out.
+
+### 1. Install SwitchNET
+
+1. Download the `.dmg` file from the [latest release](https://github.com/zeroinfinity2/switchnet/releases/latest).
 2. Open it and drag **SwitchNET** onto **Applications**.
-3. Open SwitchNET from Applications. macOS blocks it the first time because it isn't notarized by Apple. Open **System Settings › Privacy & Security**, scroll down and choose **Open Anyway** next to SwitchNET, then confirm. This is needed once for each version you install.
-4. SwitchNET opens its menu from the arrows in the menu bar. Choose **Allow Access…**. macOS requires Location Services for apps to read Wi-Fi network names; SwitchNET does not use your location.
+3. Open SwitchNET from your Applications folder. macOS will block it the first time.
+4. Go to **System Settings › Privacy & Security**, scroll down, and click **Open Anyway** next to SwitchNET.
 
-To update, quit SwitchNET and drag the new version over the old one. Because releases are not notarized, macOS may treat an update as a new app: choose **Open Anyway** again, and allow Location Services and Keychain access again if asked. Your settings, history and saved passwords stay.
+> **Why does macOS block it?** Apple hasn't checked this app through its paid notarization program, so macOS asks you to confirm that you trust it. You do this once for each version. The code is all here if you'd like to look, or [build it yourself](docs/details.md#build-from-source).
 
-## Build from source
+### 2. Let it see your networks
 
-You need Swift 6 and a recent macOS SDK (Xcode or the Command Line Tools).
+SwitchNET has no Dock icon. Look for **two arrows** in the menu bar at the top of your screen. The menu opens by itself the first time.
 
-```sh
-git clone https://github.com/zeroinfinity2/switchnet.git
-cd switchnet
-./scripts/test.sh
-./scripts/build-app.sh
-ditto .build/SwitchNET.app /Applications/SwitchNET.app
-```
+<p align="center">
+  <img src="docs/images/first-launch.png" width="460" alt="The menu on first launch, titled One step to get started, with an Allow Access button.">
+</p>
 
-`./scripts/package.sh` builds the release disk image. To try the app without touching Wi-Fi, run `open .build/SwitchNET.app --args --mock`.
+Click **Allow Access…** and say yes when macOS asks about your location. macOS only shows Wi-Fi names to apps with this permission. SwitchNET doesn't collect your location.
 
-## Use
+### 3. Add your Wi-Fi passwords
 
-Click the arrows in the menu bar. The menu shows the current connection, what SwitchNET suggests and your other networks nearby. **SwitchNET Settings…** (⌘,) is at the bottom; About and Quit are in the ••• menu.
+Your Mac remembers Wi-Fi passwords but doesn't share them with apps, so SwitchNET needs its own copy to switch for you. You add each one once.
 
-Choose what happens when a better network is nearby in **Settings › Switching**:
+1. Click the two arrows, then **SwitchNET Settings…**, then **Passwords**.
+2. Click **Add Password…** next to each network you use.
 
-- **Monitor Only** (default) recommends networks and never switches.
-- **Stay Connected** switches on its own only when the connection turns weak, or to leave a personal hotspot for saved Wi-Fi.
-- **Automatic** also switches when another saved network is clearly faster.
+<p align="center">
+  <img src="docs/images/passwords.png" width="620" alt="The Passwords section of Settings. Four networks are marked Saved, and Lakeside Lodge has an Add Password button.">
+</p>
 
-Turn on **Show Switch buttons in the menu** in the same place to switch with one click. Switching to a network needs a SwitchNET copy of its password, because macOS does not share its saved Wi-Fi passwords with apps. Automatic switching also needs a copy for the current network, so it can go back if a switch fails. For a manual switch without that copy, macOS does the reconnecting, which can take up to a minute. Add passwords in **Settings › Passwords**, or choose **Add Password…** next to a network in the menu. You can copy a password from System Settings with Touch ID, or choose **Import from This Mac…** in the network's ••• menu. See [credential storage](docs/credential-storage.md).
+Can't remember a password? Copy it from your Mac:
 
-Automatic switching is limited to 3 attempts in 30 minutes, waits 5 minutes after you change networks yourself and can be paused from the menu. A failed switch rejoins the previous network. SwitchNET recognizes personal hotspots and asks before joining one, in every mode. If your phone has stopped broadcasting, **Open Wi-Fi Settings** in the menu lets macOS wake it.
+1. Click **Open Wi-Fi Settings**.
+2. Click the **…** button next to the network and choose **Copy Password**.
+3. Come back, paste it, and click **Save Password**.
 
-**Developer mode** in Settings › Advanced shows signal measurements in dBm, link details, port and website checks, threshold tuning, system logging and the test tools: the switching simulator, association readiness, the one-shot association experiment and the saved credential access experiment. See the [controlled test plan](docs/controlled-association-testing.md).
+<p align="center">
+  <img src="docs/images/add-password.png" width="460" alt="The window for adding a password, with steps for copying it from Wi-Fi Settings.">
+</p>
 
-### Keep Wi-Fi identification across builds
+**Add at least two networks.** To switch for you, SwitchNET needs the password for the network you're on as well as the one you're going to, so it can take you back if something goes wrong. Add your phone's hotspot too.
 
-The local build uses ad hoc signing by default. For a stable identity across rebuilds, use a consistent Apple Development certificate and keep the SwitchNET bundle identifier. A free Apple Account can create the certificate through its Personal Team in Xcode. Open **Xcode → Settings → Accounts**, sign in, select the team, then choose **Manage Certificates → + → Apple Development**. [Apple's certificate setup guide](https://developer.apple.com/documentation/xcode/sharing-your-teams-signing-certificates)
+### 4. Choose how much it does for you
 
-Find the certificate fingerprint and pin it for this checkout:
+Go to **Settings › Switching** and pick one:
 
-```sh
-security find-identity -v -p codesigning
-git config --local switchnet.signingIdentity "<Apple Development certificate fingerprint>"
-./scripts/build-app.sh
-```
+<p align="center">
+  <img src="docs/images/switching.png" width="620" alt="The Switching section of Settings, with Monitor Only, Stay Connected and Automatic. Stay Connected is selected.">
+</p>
 
-Grant Location Services from the signed app once. To override the checkout's identity for one build, set `SWITCHNET_SIGN_IDENTITY`. If you replace the certificate, update the checkout's setting before rebuilding.
+- **Monitor Only** suggests better networks and leaves the switching to you. This is how it starts.
+- **Stay Connected** switches when your signal turns weak, or when saved Wi-Fi can replace your hotspot. **A good choice if you move around a lot.**
+- **Automatic** also switches when another of your networks is clearly better, even if the one you're on is fine.
 
-## History and diagnostics
+Want to switch with one click? Turn on **Show Switch buttons in the menu**, just below.
 
-Live monitoring keeps the most recent 2,160 signal measurements and 300 events on this Mac. Open **History** in the popover to view the chart and events across launches. It lists connections, switches and problems; **Show technical details** adds routine events. **Settings → Advanced** contains the history reset; system logging appears there with Developer mode on. Simulation keeps its history in memory.
+Two more things worth turning on in **Settings › General**: **Open SwitchNET when you log in**, and **Notify me about better networks and switches**.
 
-Use **Export Diagnostics** in History or Advanced to save signal measurements and event categories as JSON. The export omits network names, access point identifiers and local event descriptions. Local history can show the names of networks you connected to.
+## Everyday use
 
-## Connectivity checks
+### Check your signal
 
-**Settings → Connection → VPN** shows a detected VPN service, a possible tunnel, no VPN detected, or unknown status. SwitchNET checks public service status and interface observations at its normal sampling interval. macOS may create tunnel interfaces for other services, so **Possible VPN** can appear while your VPN app is disconnected.
+Click the two arrows. The bar fills from red to green as your signal gets stronger, and the word beside the network name sums it up: **Strong**, **Good**, **Weak** or **Very weak**. Trying to find the best seat? Leave the menu open and watch the bar as you move. It updates about every 5 seconds.
 
-The default **Pause recommendations** holds recommendations, alerts and active connectivity checks when VPN status is active or uncertain. **Keep recommending** allows them explicitly; SwitchNET still never changes networks while a VPN is on. Gateway checks require a Wi-Fi path and HTTPS checks use the system route. Current-link observations continue in both settings. A VPN transition clears candidate stability evidence and cancels outstanding connectivity checks.
+When your signal turns weak, the two arrows in the menu bar change to a Wi-Fi symbol with an exclamation mark, so you can tell without opening the menu.
 
-**Settings → Connection → Right now** shows whether the connection is working. With Developer mode on, it shows the Wi-Fi interface's local IP configuration: an address and router, an address without a router, a self-assigned address only, or no address. SwitchNET reads interface addresses passively at each sample and sends no traffic for this. A self-assigned or missing address also appears in the popover and History. It indicates a local problem, such as DHCP failure, independent of internet checks. Diagnostics export the state and address families, never the addresses.
+### Switch to a better network
 
-Choose **Check Now** in **Settings → Connection** to see whether your router responds. With Developer mode on, you can choose TCP port 443 or 80, or enter an HTTPS URL to send one HEAD request over the system route. A refused TCP port may be closed on a working gateway. An endpoint response or timeout applies to that endpoint. These checks run on demand and their results appear in History. Diagnostic exports include the results and durations and omit the gateway address and endpoint URL.
+When SwitchNET finds a better network, it says so at the top of the menu. With Switch buttons on, one click takes you there. If it doesn't work out, your Mac goes back to the network you were on.
 
-**Check my connection regularly** in the same pane is off by default. When enabled, SwitchNET checks the gateway and, if you enter one, an HTTPS endpoint every 5, 15, 30 or 60 minutes while Wi-Fi is connected. Checks wait 30 seconds after a network change, wake or VPN transition, and follow the VPN setting. Their gateway timings supply evidence for the Quick response preference. To keep the bounded history useful, an automatic check adds a History event only when its outcome changes.
+<p align="center">
+  <img src="docs/images/suggestion.png" width="460" alt="The menu showing a weak signal at Corner Cafe, a suggestion that Shared Desk 5G should be more reliable, and a Switch button.">
+</p>
 
-## Performance estimates
+### Fall back on your phone
 
-**Settings → Networks** shows the signal and expected speed of your other networks nearby. With Developer mode on, it labels scan RSSI, advertised capabilities and previously observed PHY rates separately. SwitchNET collects performance profiles during normal use and retains them locally until cleared with connection history.
+When your Wi-Fi is weak and none of your other networks can help, SwitchNET offers your phone's hotspot if it's in range. Click **Switch** to use it, or **Not Now** and it won't ask again for 30 minutes.
 
-Choose **Balanced**, **Speed**, **Quick response** or **Steady signal** under **What matters most to you** in **Settings → Switching**. Recommendations use evidence of a performance advantage that lasts over multiple scans. Speed uses PHY link-rate history as a proxy. Quick response compares successful TCP gateway checks on the same port. Steady signal uses historical signal-to-noise stability. Measured internet throughput, round-trip latency and packet loss remain unavailable in this build.
+<p align="center">
+  <img src="docs/images/hotspot.png" width="460" alt="The menu showing a very weak signal and asking whether to use Sam's iPhone hotspot, with Switch and Not Now buttons.">
+</p>
 
-In **Settings → Networks**, expand a saved network to set its priority, mark it **Local only**, or exclude it. Priority favors a network when qualified alternatives have comparable performance. Recommendations stay within the current connection’s use. During recovery, SwitchNET uses the last identified connection in the current run, or **General use** if there is no such connection.
+Your phone's hotspot needs to be on and saved in SwitchNET, just like any other network. If it doesn't show up, choose it in your Mac's Wi-Fi settings to wake it.
 
-To receive an alert for a new recommendation, turn on **Notify me about better networks and switches** under **Settings → General** and approve macOS notifications when asked. SwitchNET limits alerts to one every 30 minutes across launches. The notification omits network names. Click it to open the menu.
+### Going somewhere new
 
-Use **Send Test Notification** in General to check delivery. The test uses its own notification and leaves the recommendation cooldown intact. You can also launch a closed app with `open .build/SwitchNET.app --args --test-notification` to send a test and open Settings.
+1. Join the new network once from your Mac's own Wi-Fi menu.
+2. Click the two arrows, then **Add Password…** if you see it next to the network, or add it in **Settings › Passwords**.
+
+SwitchNET includes it from then on, and next time you visit too.
+
+### Take a break from switching
+
+On a call and don't want anything to change? Click **Pause** in the menu and choose how long.
+
+## Questions
+
+**Will it join networks I've never used?**
+No. It only uses networks already saved on your Mac.
+
+**Does it work with hotel and airport Wi-Fi?**
+It depends on the network. If it has an ordinary Wi-Fi password, yes. SwitchNET can't switch to networks without a password, or to work and school networks that ask for a user name. It also can't fill in the sign-in page some places show in your browser.
+
+**Will it drop my call?**
+Changing networks interrupts your connection for a few seconds, so click **Pause** before an important call. SwitchNET also limits itself to 3 automatic switches in 30 minutes, and waits 5 minutes after you change networks yourself.
+
+**What about my VPN?**
+SwitchNET won't change networks while it detects a VPN. It can't recognize every VPN, so click **Pause** if you're not sure.
+
+**It isn't switching for me. Why?**
+Check that you've chosen **Stay Connected** or **Automatic**, that it isn't paused, and that both networks show **Saved** in **Settings › Passwords**. If a switch failed, the menu says why.
+
+**How do I update it?**
+Quit SwitchNET, download the new version and drag it over the old one. Your settings and passwords stay. macOS may ask you to choose **Open Anyway** and allow access again.
+
+**How do I quit it?**
+Click the two arrows, then the **•••** button at the bottom.
+
+Something not working? [Open an issue](https://github.com/zeroinfinity2/switchnet/issues) and say what you saw. **Export Diagnostics…** in **Settings › Advanced** saves a file you can attach. It leaves out network names.
+
+## For the curious
+
+- [SwitchNET in detail](docs/details.md): how it decides, developer mode and building from source
+- [How passwords are stored](docs/credential-storage.md)
+- [What's new](CHANGELOG.md) and [what's planned](ROADMAP.md)
 
 ## Credits
 
@@ -98,11 +174,4 @@ Created by zeroinfinity2. Dedicated to Meghan, my moon and stars.
 
 Released under the [MIT License](LICENSE).
 
-## Project notes
-
-- [Roadmap](ROADMAP.md)
-- [Architecture](ARCHITECTURE.md)
-- [Switching specification](docs/switching-specification.md)
-- [Changelog](CHANGELOG.md)
-- [macOS API feasibility](docs/macOS-api-findings.md)
-- [Testing](docs/testing.md)
+<sub>The networks in these pictures are made up.</sub>
