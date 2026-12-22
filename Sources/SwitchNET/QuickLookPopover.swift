@@ -67,9 +67,15 @@ struct QuickLookPopover: View {
                     .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 0)
                 if let rssi = model.link.signal.rssi, model.link.state == .connected {
-                    signalIndicator(rssi)
+                    signalBadge(rssi)
                         .fixedSize()
                 }
+            }
+            if let rssi = model.link.signal.rssi, model.link.state == .connected {
+                SignalLevelMeter(rssi: rssi, weakThreshold: model.policy.weakThreshold)
+                    // Another network's signal isn't a rise or fall of this one.
+                    .id(model.link.network)
+                    .padding(.vertical, 3)
             }
             HStack(spacing: 6) {
                 Text(modeBadge)
@@ -105,26 +111,17 @@ struct QuickLookPopover: View {
         }
     }
 
-    private func signalIndicator(_ rssi: Int) -> some View {
-        let weak = Double(rssi) < model.policy.weakThreshold
-        let color: Color = weak ? .orange : .accentColor
-        return HStack(alignment: .bottom, spacing: 7) {
-            HStack(alignment: .bottom, spacing: 3) {
-                ForEach(Array([-90, -78, -66, -54].enumerated()), id: \.offset) { index, threshold in
-                    RoundedRectangle(cornerRadius: 2)
-                        .fill(rssi >= threshold ? color : Color.secondary.opacity(0.23))
-                        .frame(width: 5, height: CGFloat(6 + index * 3))
-                }
-            }
-            .padding(.bottom, 3)
-            if weak, differentiateWithoutColor {
-                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+    private func signalBadge(_ rssi: Int) -> some View {
+        let quality = SignalQuality(rssi: rssi, weakThreshold: model.policy.weakThreshold)
+        return HStack(spacing: 5) {
+            if quality == .weak || quality == .veryWeak, differentiateWithoutColor {
+                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(quality.color)
             }
             Text(signalText(rssi))
                 .font(.callout.weight(.semibold).monospacedDigit())
                 .padding(.horizontal, 7)
                 .padding(.vertical, 3)
-                .background(color.opacity(0.18), in: RoundedRectangle(cornerRadius: 6))
+                .background(quality.color.opacity(0.18), in: RoundedRectangle(cornerRadius: 6))
         }
         .accessibilityElement(children: .ignore)
         .help("Signal strength: \(rssi) dBm")
@@ -426,6 +423,42 @@ struct QuickLookPopover: View {
         .font(.callout)
         .buttonStyle(.borderless)
         .padding(.horizontal, 1)
+    }
+}
+
+/// A level meter like a stereo's. It moves only when the measured signal does.
+private struct SignalLevelMeter: View {
+    let rssi: Int
+    let weakThreshold: Double
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(0 ..< SignalMeter.segments, id: \.self) { segment in
+                let lit = segment < SignalMeter.lit(rssi: rssi)
+                RoundedRectangle(cornerRadius: 1)
+                    .fill(lit ? SignalMeter.quality(segment: segment, rssi: rssi, weakThreshold: weakThreshold).color
+                        : Color.secondary.opacity(0.23))
+                    .animation(reduceMotion ? nil : lit ? .easeOut(duration: 0.3) : Self.fall, value: lit)
+            }
+        }
+        .frame(height: 12)
+        .help("Signal strength")
+        // The word beside the network name already says this.
+        .accessibilityHidden(true)
+    }
+
+    /// Dims at once, then fades slowly, so a drop leaves a short trail. Ends before the next reading.
+    private static let fall = Animation.timingCurve(0.1, 0.6, 0.4, 1, duration: 4)
+}
+
+private extension SignalQuality {
+    var color: Color {
+        switch self {
+        case .strong, .good: .green
+        case .weak: .orange
+        case .veryWeak: .red
+        }
     }
 }
 #endif

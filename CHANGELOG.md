@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Show signal strength in the menu as a level meter: a bar that fills from red through orange to green, leaving a short fading trail when the signal drops.
+
 ## v1.1.0 · 2026-12-21
 
 - Give passwords their own Settings section that lists every network and whether its password is saved. Change Password… replaces a saved one in a single step.
