@@ -2,9 +2,7 @@
 
 ## Current boundary
 
-The app can inspect prerequisites, simulate transactions and run the one-shot association experiment below on explicit confirmation. It never joins a network automatically. Passing the readiness check establishes observational prerequisites only. System keychain retrieval has been user-verified with administrator authorization on each lookup. Prompt-free access, association authorization, IP verification and restoration remain unverified.
-
-The separate Saved credential access experiment tests one prerequisite on explicit user action. It is not part of Check Readiness and is never triggered by monitoring. The user reported successful System keychain retrieval with repeated administrator authorization and no matching User keychain credential. This is a domain-specific result, not an authorization failure in the User keychain. Other profiles, denial, cancellation and supported OS versions still need validation.
+This is the plan used before switching shipped in v1.0.0. Developer mode can still inspect prerequisites and run the one-shot association experiment below on explicit confirmation. Passing the readiness check establishes observational prerequisites only. System keychain retrieval has been user-verified with administrator authorization on each lookup. See the [roadmap](../ROADMAP.md) for what was verified since.
 
 Open Settings → Advanced → Controlled association readiness during live monitoring. Select a saved alternative and choose Check Readiness. The check performs a fresh scan on the provider's serial queue, reads administration policy, compares the current identity and BSSID before and after scanning, and observes VPN status before and after inspection. Results are discarded after permission, policy, sleep, connection or VPN changes observed by the app and expire after 30 seconds. Scans already in progress cannot be cancelled through CoreWLAN; cancelled checks discard their results.
 
@@ -22,17 +20,7 @@ Apple documents `associate(to:password:)` as synchronous and requiring a passphr
 
 ### Opt-in stored copy
 
-Use Settings → Passwords to import one approved saved personal network from the selected domain. Confirm persistence and any macOS authorization, then choose Check Saved Password twice. Quit and relaunch the signed app and verify again. Remove the copy and confirm it disappears while the original saved Wi-Fi profile remains. Keychain locks, a changed app identity and OS policy can still require interaction. The stored copy is separate from the read-and-discard experiment below and does not enable association. See [credential storage](credential-storage.md) for synthetic test results, cancellation behavior and remaining checks.
-
-### Saved credential experiment
-
-During live monitoring, open Advanced → Saved credential access experiment. Choose a saved personal-network profile and an explicit User or System keychain domain, then choose Check Saved Credential Access… and confirm. The public `CWKeychainFindWiFiPassword` lookup may request macOS authorization. SwitchNET rechecks profile membership and personal-security classification before lookup. Generic Personal, WPA/WPA2 mixed and WPA3 personal-family profiles are eligible for this credential-only experiment; this does not broaden the initial association plan's WPA2-only scope.
-
-Only a status category and credential-presence flag leave the worker's autorelease pool. The returned password is released without display or persistence. This is not a guarantee that the OS or runtime securely erases its memory. Outcome reporting distinguishes readable, not found, denied, cancelled, interaction unavailable, a successful lookup with no returned credential, and a numeric OSStatus failure. The result stays in the settings session and is not added to history or diagnostic export. No other domain is tried automatically. A readable credential does not verify association or prompt-free access on a later request.
-
-Respond to any OS authorization dialog to finish the lookup. The API exposes no cancellation for a blocking request; SwitchNET keeps its in-flight guard until return. Leaving the pane or observed settings, permission, profile or sleep changes invalidate the result without starting another lookup. The lookup uses its own serial queue so monitoring can continue. Simulation has no real credential provider. There is no launch argument or background trigger for this experiment.
-
-Record the OS, selected domain, profile security type, outcome and whether macOS requested permission. Do not record the password. Denial and cancellation must be tested through the normal OS prompt, without attempting another access path. The next association step still needs the approved network pair and interruption plan below.
+Use Settings → Passwords to import one approved saved personal network from the selected domain. Confirm persistence and any macOS authorization, then choose Check Saved Password twice. Quit and relaunch the signed app and verify again. Remove the copy and confirm it disappears while the original saved Wi-Fi profile remains. Keychain locks, a changed app identity and OS policy can still require interaction. See [credential storage](credential-storage.md) for synthetic test results, cancellation behavior and remaining checks.
 
 ### One-shot association experiment
 

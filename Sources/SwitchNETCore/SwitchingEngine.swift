@@ -119,6 +119,8 @@ public struct SwitchingEngine: Sendable {
 
     public var lastSuccessfulSwitch: Date?
     public var lastFailure: [NetworkID: Date] = [:]
+    /// See `SwitchingMemory.avoidedUntil`.
+    public var avoidedUntil: [NetworkID: Date] = [:]
 
     public init() {}
 
@@ -204,7 +206,9 @@ public struct SwitchingEngine: Sendable {
         }
 
         let purpose = lastConnectedNetwork.map { policy.preference(for: $0).purpose } ?? .general
-        let included = candidates.filter { !policy.excluded.contains($0.network) }
+        let included = candidates.filter {
+            !policy.excluded.contains($0.network) && avoidedUntil[$0.network].map { now >= $0 } ?? true
+        }
         let samePurpose = included.filter { policy.preference(for: $0.network).purpose == purpose }
         var qualified: [String: Observation] = [:]
         let currentHotspot = connected && onHotspot

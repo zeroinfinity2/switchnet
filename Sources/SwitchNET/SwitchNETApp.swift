@@ -124,9 +124,13 @@ final class MenuBarController: NSObject, NSApplicationDelegate, UNUserNotificati
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         model.stop()
-        guard let save = model.history.saveOnQuit() else { return .terminateNow }
+        let save = model.history.saveOnQuit()
+        let restart = MacOSAssociationController.restartGuard
+        guard restart.prepareToQuit() || save != nil else { return .terminateNow }
         Task.detached {
-            await save.value
+            await save?.value
+            // Quitting now would leave Wi-Fi off.
+            await restart.waitUntilFinished()
             // AppKit spins a modal run loop while waiting for the termination reply.
             let runLoop = CFRunLoopGetMain()
             CFRunLoopPerformBlock(runLoop, RunLoop.Mode.modalPanel.rawValue as CFString) {

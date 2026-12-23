@@ -45,12 +45,19 @@ private enum SmokeFailure: Error { case check(String) }
             try expect(matches(first, service: service, expected: fixture), "duplicate did not overwrite")
             try expect(keychain.verify(first) == .readable && keychain.verify(first) == .readable, "repeated access")
             print("PASS: synthetic insert, duplicate protection, repeated reads")
+        case "blocked":
+            // Metadata stays readable; the password must not be, and nothing may ask.
+            guard case let .networks(networks) = keychain.list() else { throw SmokeFailure.check("metadata listing after update") }
+            try expect(Set(networks) == [first, second], "listing after update")
+            try expect(!keychain.isReadableWithoutAsking(first), "a differently signed app needs permission")
+            print("PASS: a differently signed app is refused without a prompt")
         case "verify":
             guard case let .networks(networks) = keychain.list() else { throw SmokeFailure.check("metadata listing") }
             try expect(Set(networks) == [first, second], "byte identity and security isolation")
             try expect(matches(first, service: service, expected: fixture), "first persisted value")
             try expect(matches(second, service: service, expected: other), "second persisted value")
             try expect(keychain.verify(first) == .readable, "read after rebuild")
+            try expect(keychain.isReadableWithoutAsking(first), "no permission needed after rebuild")
             try expect(keychain.remove(first) == .removed, "remove first")
             try expect(keychain.verify(first) == .absent, "removed copy absent")
             try expect(keychain.verify(second) == .readable, "other security untouched")

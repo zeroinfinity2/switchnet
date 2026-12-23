@@ -342,8 +342,8 @@ struct QuickLookPopover: View {
                     } else {
                         Button("Switch to \(network.name)") { model.switchNetwork(to: network) }
                             .buttonStyle(.borderedProminent)
-                            .help("If this doesn’t work, your Mac goes back to the current network.")
-                        if !model.canRestoreCurrentNetwork {
+                            .help(model.link.network == nil ? "" : "If this doesn’t work, your Mac goes back to the current network.")
+                        if model.link.network != nil, !model.canRestoreCurrentNetwork {
                             Text("If this doesn’t work, going back to your current network can take up to a minute.")
                                 .font(.caption).foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -370,6 +370,9 @@ struct QuickLookPopover: View {
         }
         if let network {
             Button("Add Password…") { addPassword(network) }
+                .controlSize(.small)
+        } else if reason == .permission {
+            Button("Open Passwords…") { showPane(.passwords) }
                 .controlSize(.small)
         }
     }

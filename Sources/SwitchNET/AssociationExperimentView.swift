@@ -27,7 +27,7 @@ struct AssociationExperimentView: View {
             } else {
                 Picker("Candidate", selection: $candidate) {
                     Text("Choose a network").tag(Optional<NetworkID>.none)
-                    ForEach(alternatives, id: \.self) { Text("\($0.name) · \(MacOSSavedCredentialProbe.securityLabel($0))").tag(Optional($0)) }
+                    ForEach(alternatives, id: \.self) { Text("\($0.name) · \($0.securityLabel)").tag(Optional($0)) }
                 }
                 .disabled(model.associationRunning)
                 Picker("Credential", selection: $source) {

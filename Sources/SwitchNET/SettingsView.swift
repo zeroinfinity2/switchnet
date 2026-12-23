@@ -432,8 +432,6 @@ struct SettingsView: View {
         if developerMode {
             AssociationPreflightView(model: model)
             AssociationExperimentView(model: model)
-            CredentialAccessView(model: model)
-            SwitchingSimulationView()
         }
     }
 

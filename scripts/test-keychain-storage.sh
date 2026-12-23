@@ -1,6 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+source scripts/toolchain.sh
 
 [[ "$(uname -s)" == Darwin ]] || { echo "This test requires macOS." >&2; exit 1; }
 signing_identity="${SWITCHNET_SIGN_IDENTITY:-$(git config --local --get switchnet.signingIdentity || true)}"
@@ -29,12 +30,17 @@ mkdir -p "$bundle/Contents/MacOS"
 install -m 644 App/Info.plist "$bundle/Contents/Info.plist"
 compile() {
     swiftc -parse-as-library -module-cache-path "$CLANG_MODULE_CACHE_PATH" \
-        -I "$bin/Modules" "$@" scripts/keychain-storage-smoke.swift \
-        Sources/SwitchNET/MacOSCredentialKeychain.swift "$bin/SwitchNETCore.build/"*.o -o "$test_bin"
+        -I "$bin" "$@" scripts/keychain-storage-smoke.swift \
+        Sources/SwitchNET/MacOSCredentialKeychain.swift "$bin/SwitchNETCore.o" -o "$test_bin"
     codesign --force --sign "$signing_identity" "$bundle"
     codesign --verify --strict "$bundle"
 }
 compile
 "$test_bin" create "$test_service"
+# Every ad hoc signed release looks like a different app to the Keychain.
+updated="$test_root/Updated.app"
+ditto "$bundle" "$updated"
+codesign --force --sign - "$updated"
+"$updated/Contents/MacOS/SwitchNET" blocked "$test_service"
 compile -D STORAGE_REBUILT
 "$test_bin" verify "$test_service"

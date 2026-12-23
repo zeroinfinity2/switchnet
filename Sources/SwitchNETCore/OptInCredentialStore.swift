@@ -1,5 +1,15 @@
 import Foundation
 
+public enum CredentialDomain: String, Sendable {
+    case user = "User keychain", system = "System keychain"
+}
+
+/// Why macOS did not hand over its own saved password. Contains no credential, SSID or keychain error description.
+public enum CredentialAccessResult: Equatable, Sendable {
+    case notFound, denied, cancelled, interactionUnavailable, noCredentialReturned, profilesUnavailable
+    case failed(Int32)
+}
+
 /// A password the user typed or pasted, handed to the vault once and then wiped.
 /// It has no accessor outside `consume`, and compares by identity.
 public final class EnteredCredential: @unchecked Sendable, Equatable {
@@ -35,6 +45,8 @@ public final class EnteredCredential: @unchecked Sendable, Equatable {
 
 public enum StoredCredentialRequest: Equatable, Sendable {
     case list
+    /// The stored networks whose password macOS won't release without asking the user. Never asks.
+    case needingPermission
     case importFrom(NetworkID, CredentialDomain)
     /// Store a password the user entered, without reading any macOS keychain.
     /// Replacing updates an existing copy in one step, so a failure keeps the old one.

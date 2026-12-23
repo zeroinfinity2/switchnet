@@ -1,4 +1,5 @@
 #if os(macOS)
+import CoreWLAN
 import SwiftUI
 import SwitchNETCore
 
@@ -20,7 +21,7 @@ struct AssociationPreflightView: View {
                 Picker("Saved alternative", selection: $candidate) {
                     Text("Choose a network").tag(Optional<NetworkID>.none)
                     ForEach(alternatives, id: \.self) { network in
-                        Text("\(network.name) · \(MacOSSavedCredentialProbe.securityLabel(network))").tag(Optional(network))
+                        Text("\(network.name) · \(network.securityLabel)").tag(Optional(network))
                     }
                 }
                 .disabled(task != nil)
@@ -41,10 +42,10 @@ struct AssociationPreflightView: View {
                     }
                     if report.issues.contains(.securityScope) {
                         if let current = model.link.network {
-                            Text("Current network: \(MacOSSavedCredentialProbe.securityLabel(current))").font(.callout)
+                            Text("Current network: \(current.securityLabel)").font(.callout)
                         }
                         if let candidate {
-                            Text("Candidate: \(MacOSSavedCredentialProbe.securityLabel(candidate))").font(.callout)
+                            Text("Candidate: \(candidate.securityLabel)").font(.callout)
                         }
                     }
                     Text("Credential reuse, authorization prompts and hardware rollback remain unverified. This result does not enable switching. Recheck before planning a test.")
@@ -90,6 +91,20 @@ struct AssociationPreflightView: View {
                 if result == nil { status = "Monitoring state changed or is busy. Try the check again." }
             }
             task = nil
+        }
+    }
+}
+
+extension NetworkID {
+    var securityLabel: String {
+        switch CWSecurity(rawValue: security) {
+        case .wpaPersonal: "WPA Personal"
+        case .wpaPersonalMixed: "WPA/WPA2 Personal"
+        case .wpa2Personal: "WPA2 Personal"
+        case .personal: "Personal family"
+        case .wpa3Personal: "WPA3 Personal"
+        case .wpa3Transition: "WPA2/WPA3 Personal"
+        default: "Security \(security)"
         }
     }
 }

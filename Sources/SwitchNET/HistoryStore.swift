@@ -100,8 +100,9 @@ final class HistoryStore {
 
     private func scheduleSave() {
         guard file != nil, isReady, archiveReadable, writtenRevision < revision, pendingSave == nil else { return }
+        // Each save rewrites the whole file. Quitting saves too.
         pendingSave = Task { [weak self] in
-            do { try await Task.sleep(for: .seconds(30)) }
+            do { try await Task.sleep(for: .seconds(300)) }
             catch { return }
             guard let self else { return }
             pendingSave = nil

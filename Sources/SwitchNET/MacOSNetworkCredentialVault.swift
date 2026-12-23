@@ -15,6 +15,9 @@ struct MacOSNetworkCredentialVault: NetworkCredentialVault {
                     guard !consent.isRevoked else { return .cancelled }
                     switch request {
                     case .list: return keychain.list()
+                    case .needingPermission:
+                        guard case let .networks(networks) = keychain.list() else { return .unavailable }
+                        return .networks(networks.filter { !keychain.isReadableWithoutAsking($0) })
                     case let .verify(network): return keychain.verify(network)
                     case let .remove(network): return keychain.remove(network)
                     case let .importFrom(network, domain):
@@ -29,7 +32,7 @@ struct MacOSNetworkCredentialVault: NetworkCredentialVault {
     }
 
     private func validate(_ network: NetworkID) -> StoredCredentialResult? {
-        guard MacOSSavedCredentialProbe.supports(network) else { return .unsupportedNetwork }
+        guard AssociationScope.supports(network) else { return .unsupportedNetwork }
         guard let configuration = CWWiFiClient.shared().interface()?.configuration() else {
             return .sourceFailure(.profilesUnavailable)
         }
@@ -37,6 +40,14 @@ struct MacOSNetworkCredentialVault: NetworkCredentialVault {
             $0.ssidData == network.ssid && $0.security.rawValue == network.security
         }) else { return .unknownNetwork }
         return nil
+    }
+
+    private func removeCopy(_ network: NetworkID) -> OSStatus {
+        switch keychain.remove(network) {
+        case .removed, .absent: errSecSuccess
+        case let .storageFailure(status): status
+        default: errSecInternalError
+        }
     }
 
     /// Saves a password the user entered. No macOS keychain is read, so no authorization dialog appears.
@@ -56,13 +67,7 @@ struct MacOSNetworkCredentialVault: NetworkCredentialVault {
         guard existing == .absent else { return existing }
         return CredentialStorageCommit.perform(consent: consent, insert: {
             keychain.insert(network, password: Data(bytes))
-        }, removeNewCopy: {
-            switch keychain.remove(network) {
-            case .removed, .absent: return errSecSuccess
-            case let .storageFailure(status): return status
-            default: return errSecInternalError
-            }
-        })
+        }, removeNewCopy: { removeCopy(network) })
     }
 
     private func importCredential(_ network: NetworkID, domain: CredentialDomain,
@@ -90,13 +95,7 @@ struct MacOSNetworkCredentialVault: NetworkCredentialVault {
         if let rejection = validate(network) { return rejection }
         return CredentialStorageCommit.perform(consent: consent, insert: {
             keychain.insert(network, password: data)
-        }, removeNewCopy: {
-            switch keychain.remove(network) {
-            case .removed, .absent: return errSecSuccess
-            case let .storageFailure(status): return status
-            default: return errSecInternalError
-            }
-        })
+        }, removeNewCopy: { removeCopy(network) })
     }
 }
 #endif

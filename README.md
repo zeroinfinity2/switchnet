@@ -143,7 +143,7 @@ On a call and don't want anything to change? Click **Pause** in the menu and cho
 No. It only uses networks already saved on your Mac.
 
 **Does it work with hotel and airport Wi-Fi?**
-It depends on the network. If it has an ordinary Wi-Fi password, yes. SwitchNET can't switch to networks without a password, or to work and school networks that ask for a user name. It also can't fill in the sign-in page some places show in your browser.
+It depends on the network. If it has an ordinary Wi-Fi password, yes. SwitchNET can't switch to networks without a password, networks that only allow WPA3, or work and school networks that ask for a user name. It also can't fill in the sign-in page some places show in your browser, or tell that a network has no internet. If it moves you to one that doesn't work, go back to the network you were on. SwitchNET won't suggest the other one again for a day.
 
 **Will it drop my call?**
 Changing networks interrupts your connection for a few seconds, so click **Pause** before an important call. SwitchNET also limits itself to 3 automatic switches in 30 minutes, and waits 5 minutes after you change networks yourself.
@@ -155,7 +155,7 @@ SwitchNET won't change networks while it detects a VPN. It can't recognize every
 Check that you've chosen **Stay Connected** or **Automatic**, that it isn't paused, and that both networks show **Saved** in **Settings › Passwords**. If a switch failed, the menu says why.
 
 **How do I update it?**
-Quit SwitchNET, download the new version and drag it over the old one. Your settings and passwords stay. macOS may ask you to choose **Open Anyway** and allow access again.
+Quit SwitchNET, download the new version and drag it over the old one. Your settings and passwords stay. macOS may ask you to choose **Open Anyway** and allow access again. If **Settings › Passwords** shows **Allow…** next to a network, click it and choose **Always Allow**. Automatic switching waits until you do.
 
 **How do I quit it?**
 Click the two arrows, then the **•••** button at the bottom.

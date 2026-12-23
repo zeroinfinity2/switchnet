@@ -49,6 +49,15 @@ import Testing
         #expect(check(.automatic, ineligible: .vpn) == .failure(.ineligible(.vpn)))
     }
 
+    @Test func leavesReconnectingToMacOS() {
+        for mode in [SwitchingMode.stayConnected, .automatic] {
+            let result = AutomaticSwitching.check(mode: mode, decision: .recommend(candidate, improvement: nil), currentRSSI: nil,
+                                                  policy: SwitchingPolicy(), pausedUntil: nil, attempts: [], connected: false,
+                                                  now: now, eligibility: { _ in nil })
+            #expect(result == .failure(.disconnected))
+        }
+    }
+
     @Test func aUserNetworkChangeHoldsForFiveMinutes() {
         let chosen = now.addingTimeInterval(-120)
         #expect(check(.automatic, userChoiceAt: chosen) == .failure(.userChoice(until: chosen.addingTimeInterval(300))))

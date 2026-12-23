@@ -33,7 +33,7 @@ struct OptInCredentialStoreTests {
 
     @Test func missingProviderCannotStoreOrReadAnything() async {
         let store = OptInCredentialStore(vault: nil)
-        for request in [StoredCredentialRequest.list, .importFrom(network, .system), .verify(network), .remove(network)] {
+        for request in [StoredCredentialRequest.list, .needingPermission, .importFrom(network, .system), .verify(network), .remove(network)] {
             let result = await store.perform(request, known: [network], eligible: [network], excluded: [],
                                              consent: CredentialStorageConsent())
             #expect(result == .unavailable)

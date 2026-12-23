@@ -27,6 +27,13 @@ struct NetworkCredentialStorageView: View {
         if storage.running || feedback != nil || clipboardNote != nil || cleanupMessage != nil {
             Section { status }
         }
+        if !storage.needingPermission.isEmpty {
+            Section {
+                Label("macOS needs your OK before SwitchNET can use some saved passwords. This usually happens after an update. Click Allow…, then choose Always Allow.",
+                      systemImage: "exclamationmark.triangle.fill")
+                    .symbolRenderingMode(.multicolor)
+            }
+        }
         Section("Your networks") {
             if model.mock {
                 Text("Not available in the demo.").foregroundStyle(.secondary)
@@ -42,7 +49,7 @@ struct NetworkCredentialStorageView: View {
             }
         }
         Section {
-            Text("Don’t see a network? Connect to it once in macOS first. Networks without a password, and work or school networks that ask for a user name, can’t be added.")
+            Text("Don’t see a network? Connect to it once in macOS first. If it’s still missing, SwitchNET can’t switch to it yet: that’s the case for networks without a password, networks that only allow WPA3, and work or school networks that ask for a user name.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
         }
@@ -81,7 +88,11 @@ struct NetworkCredentialStorageView: View {
         let blocked = storage.running || confirming || model.sleeping
         return LabeledContent {
             HStack(spacing: 8) {
-                if saved {
+                if storage.needingPermission.contains(network) {
+                    Button("Allow…") { run(.verify(network)) }
+                        .accessibilityLabel("Allow SwitchNET to use the password for \(network.name)")
+                        .disabled(blocked)
+                } else if saved {
                     Label("Saved", systemImage: "checkmark.circle.fill")
                         .foregroundStyle(.secondary)
                 } else {
@@ -96,11 +107,9 @@ struct NetworkCredentialStorageView: View {
                         Button("Remove Password…") { prepare(.remove(network)) }
                     } else {
                         Button("Import from This Mac…") { prepare(.importFrom(network, .system)) }
-                            .disabled(model.credentialAccess.running)
                         // macOS keeps Wi-Fi passwords in the System keychain; the other one is rarely useful.
                         if developerMode {
                             Button("Import from User Keychain…") { prepare(.importFrom(network, .user)) }
-                                .disabled(model.credentialAccess.running)
                         }
                     }
                 } label: {
@@ -141,7 +150,7 @@ struct NetworkCredentialStorageView: View {
     private var feedback: String? {
         guard let record = storage.record else { return nil }
         let network: NetworkID? = switch record.request {
-        case .list: nil
+        case .list, .needingPermission: nil
         case let .importFrom(network, _), let .storeEntered(network, _, _), let .verify(network), let .remove(network): network
         }
         guard let network else {
@@ -211,7 +220,7 @@ struct NetworkCredentialStorageView: View {
                     .keyboardShortcut(.cancelAction)
                 Button("Save Password", action: saveEntered)
                     .keyboardShortcut(.defaultAction)
-                    .disabled(!EnteredCredential.isValidPassphrase(enteredText))
+                    .disabled(!EnteredCredential.isValidPassphrase(enteredText) || storage.running)
             }
         }
         .padding(20)
@@ -219,7 +228,8 @@ struct NetworkCredentialStorageView: View {
     }
 
     private func saveEntered() {
-        guard let network, EnteredCredential.isValidPassphrase(enteredText) else { return }
+        // A request made while another runs is dropped, which would lose the password.
+        guard !storage.running, let network, EnteredCredential.isValidPassphrase(enteredText) else { return }
         let text = enteredText
         enteredText = ""
         entering = false
@@ -233,7 +243,7 @@ struct NetworkCredentialStorageView: View {
     }
 
     private var eligible: Set<NetworkID> {
-        Set(model.savedProfiles.filter { MacOSSavedCredentialProbe.supports($0) && !model.policy.excluded.contains($0) })
+        Set(model.savedProfiles.filter { AssociationScope.supports($0) && !model.policy.excluded.contains($0) })
     }
 
     private var pendingIsRemoval: Bool {
@@ -283,7 +293,6 @@ struct NetworkCredentialStorageView: View {
         case .profilesUnavailable: "SwitchNET couldn’t read this Mac’s saved networks."
         case .noCredentialReturned: "macOS has no password to import for this network. Add it yourself instead."
         case let .failed(status): "The import didn’t work. Add the password yourself instead. (Error \(status))"
-        default: "The import didn’t work. Add the password yourself instead."
         }
     }
 }

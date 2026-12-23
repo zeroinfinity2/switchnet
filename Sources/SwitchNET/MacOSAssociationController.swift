@@ -10,6 +10,7 @@ struct MacOSAssociationController: AssociationController {
     private let queue = DispatchQueue(label: "local.switchnet.association", qos: .userInitiated)
     private let keychain = MacOSCredentialKeychain()
     private let localProvider = MacOSLocalNetworkProvider()
+    static let restartGuard = WiFiRestartGuard()
 
     func associate(to target: NetworkID, using source: AssociationCredentialSource) async -> AssociationAttempt {
         await withCheckedContinuation { continuation in
@@ -36,6 +37,8 @@ struct MacOSAssociationController: AssociationController {
     func restartWiFi() async -> Bool {
         await withCheckedContinuation { continuation in
             queue.async {
+                guard Self.restartGuard.begin() else { return continuation.resume(returning: false) }
+                defer { Self.restartGuard.end() }
                 // If Wi-Fi is already off, the user turned it off. Leave it off.
                 guard let interface = CWWiFiClient.shared().interface(), interface.powerOn(),
                       (try? interface.setPower(false)) != nil else { return continuation.resume(returning: false) }

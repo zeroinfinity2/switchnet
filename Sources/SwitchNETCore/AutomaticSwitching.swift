@@ -30,10 +30,12 @@ public enum AutomaticSwitching {
         case rateLimited(until: Date)
         case userChoice(until: Date)
         case hotspot
+        case disconnected
         case ineligible(ManualSwitching.Ineligible)
 
+        /// A manual switch explains the same obstacle, except that it can ask for Keychain permission itself.
         public var isIneligible: Bool {
-            if case .ineligible = self { true } else { false }
+            if case .ineligible(let reason) = self { reason != .permission } else { false }
         }
 
         public var explanation: String {
@@ -44,8 +46,9 @@ public enum AutomaticSwitching {
             case .noRecommendation: "No recommendation to act on."
             case .upgradeInStayConnected: "Stay Connected switches only when the current connection is weak."
             case .rateLimited(let until): "SwitchNET has switched several times recently. It can switch again at \(until.formatted(date: .omitted, time: .shortened))."
-            case .userChoice(let until): "You changed networks yourself, so SwitchNET won’t switch until \(until.formatted(date: .omitted, time: .shortened))."
+            case .userChoice(let until): "Your network just changed, so SwitchNET won’t switch until \(until.formatted(date: .omitted, time: .shortened))."
             case .hotspot: "SwitchNET asks before joining a personal hotspot."
+            case .disconnected: "You’re not connected. macOS usually reconnects by itself, or you can choose a network."
             case .ineligible(let reason): reason.rawValue
             }
         }
@@ -62,10 +65,11 @@ public enum AutomaticSwitching {
     ///   - attempts: Start times of earlier automatic attempts.
     ///   - userChoiceAt: When the network last changed outside SwitchNET, or by a Switch button.
     ///   - hotspots: Networks last seen advertising a phone hotspot. Never joined automatically.
+    ///   - connected: Reconnecting after a lost connection is left to macOS.
     ///   - eligibility: `ManualSwitching.check` for the candidate, with switching enabled.
     public static func check(mode: SwitchingMode, decision: Decision, currentRSSI: Int?, policy: SwitchingPolicy,
                              pausedUntil: Date?, attempts: [Date], userChoiceAt: Date? = nil,
-                             hotspots: Set<NetworkID> = [], now: Date,
+                             hotspots: Set<NetworkID> = [], connected: Bool = true, now: Date,
                              eligibility: (NetworkID) -> ManualSwitching.Ineligible?) -> Result<NetworkID, Hold> {
         guard mode != .monitorOnly else { return .failure(.monitorOnly) }
         if let pausedUntil, pausedUntil > now {
@@ -73,6 +77,7 @@ public enum AutomaticSwitching {
         }
         guard case .recommend(let candidate, _, let basis) = decision else { return .failure(.noRecommendation) }
         guard !hotspots.contains(candidate) else { return .failure(.hotspot) }
+        guard connected else { return .failure(.disconnected) }
         if let userChoiceAt, now.timeIntervalSince(userChoiceAt) < userChoiceHold {
             return .failure(.userChoice(until: userChoiceAt.addingTimeInterval(userChoiceHold)))
         }

@@ -45,31 +45,17 @@ Run from a logged-in session with access to Wi-Fi hardware. The probe prints onl
 
 On the same host, an ad hoc signed test bundle verified the Location Services prompt and grant, current and nearby identifier visibility, live scanning with the popover closed, and scanning after a physical sleep/wake cycle. The separate test bundle emitted aggregate diagnostics. Live denial and revocation after a grant remain pending. See [authorized live monitoring and wake](macOS-api-findings.md#authorized-live-monitoring-and-wake).
 
-## Simulated transaction tests
-
-The core transaction simulator has eight tests covering association failure, association verification failure, local connectivity failure, restoration success and failure, missing previous networks, retry after failure, cancellation, concurrent requests and manual overrides. It also accepts local-only connections without internet measurements and working local connections when the internet endpoint is unavailable. Candidate validation rejects unknown, excluded, incompatible-use and VPN-blocked networks. These are synthetic state transitions with no host Wi-Fi operations. The full suite contains 52 passing tests on the development toolchain.
-
-For interactive review, open Settings → Advanced → Switching simulator. Run each scenario and expand Transaction steps. Association and local failures should restore Demo Home. Restoration failure should leave the simulated connection disconnected. Endpoint failure should accept Demo Alternative while identifying the unavailable endpoint. Cancel a running simulation and check that its final connection is retained or restored. Each run creates a fresh session, and changing settings sections cancels an in-flight simulation. UI interaction and VoiceOver review remain pending; the SwiftUI integration compiles with the app.
-
-Real association, credential reuse, IP configuration checks, changing permissions and VPN state during an association, and hardware restoration remain unverified. Repeat the transaction matrix with a production connection controller before controlled hardware joins or automatic switching.
-
 ## Association readiness
 
 Five additional tests cover observational prerequisites, missing radio/permission/profile information, saved and nearby membership in both directions, exclusion, mismatched network use, VPN uncertainty despite the recommendation override, administration policy, security scope and a changed connection. The complete suite now has 57 passing tests. The app's SwiftUI readiness integration compiles; interactive and accessibility review remain pending.
 
 A temporary signed read-only harness exercised the production provider on this Mac. With identifiers redacted and no nearby saved alternative visible, a synthetic absent candidate produced five explicit blockers, including VPN uncertainty and the initial WPA2-only scope restriction. This verifies the blocked inspection path rather than successful readiness or real association. The normal app was left running throughout. See the [observations](macOS-api-findings.md#open-association-questions).
 
-## Saved credential access experiment
-
-Four additional core tests verify that simulation lacks a provider, unknown/excluded/unsupported profiles never reach a lookup, results pass through without domain fallback, and a pending authorization blocks concurrent requests. The complete suite contains 61 passing tests. A service integration smoke test injected a synthetic probe and verified stale-result suppression, the in-flight guard after invalidation, an explicit subsequent domain request and rejection of even an injected provider in simulation. These tests never read real credentials.
-
-The SwiftUI integration compiles. The user exercised the normal signed app and confirmed successful System keychain access with Mac administrator credentials requested on each lookup. The User keychain reported no matching credential. Denial, cancellation, VoiceOver review and cross-version verification remain pending. Use the separate experiment in Advanced settings, with Developer mode on, according to the [controlled test plan](controlled-association-testing.md#saved-credential-experiment). Check that leaving the pane suppresses any late outcome while monitoring continues, and that returning during a pending lookup cannot start another. Do not treat a successful lookup as proof of successful association or unattended credential access.
-
 ## Opt-in credential storage
 
 The complete suite now has 68 passing tests. Seven additional cases cover storage gating, absent providers, concurrency, revocation, compensation and cleanup failures, removal after exclusion/forgetting and exact-byte security-aware identity. An injected storage-service smoke test verified persistent cleanup warnings, in-flight guards, removal and simulation isolation without accessing real credentials.
 
-Run `./scripts/test-keychain-storage.sh` on a logged-in Mac with the pinned Apple Development identity. This opt-in native test writes synthetic credentials in a unique test service, reads them repeatedly, rebuilds and re-signs the helper, verifies persisted values, and removes all fixtures. The development run passed without additional interaction. The test never calls the saved Wi-Fi password lookup or modifies production entries.
+Run `./scripts/test-keychain-storage.sh` on a logged-in Mac with the pinned Apple Development identity. This opt-in native test writes synthetic credentials in a unique test service, reads them repeatedly, confirms that a differently signed copy is refused without a prompt, rebuilds and re-signs the helper, verifies persisted values, and removes all fixtures. The development run passed without additional interaction. The test never calls the saved Wi-Fi password lookup or modifies production entries.
 
 The user verified access to a stored credential in the normal signed app after restarting SwitchNET without another administrator-password prompt. OS denial/cancellation, locked-Keychain behavior and other macOS releases remain pending. See [credential storage](credential-storage.md) for manual steps and limitations.
 

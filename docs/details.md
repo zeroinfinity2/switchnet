@@ -4,7 +4,7 @@ How SwitchNET works under the hood, and how to build it yourself. For everyday u
 
 ## Build from source
 
-You need Swift 6 and a recent macOS SDK (Xcode or the Command Line Tools).
+You need Swift 6 and Xcode. The Command Line Tools alone can't build SwiftUI apps with the macOS 27 SDK. The scripts use `/Applications/Xcode.app` by themselves; set `DEVELOPER_DIR` for another location.
 
 ```sh
 git clone https://github.com/zeroinfinity2/switchnet.git
@@ -32,13 +32,13 @@ Grant Location Services from the signed app once. To override the checkout's ide
 
 ## Developer mode
 
-**Developer mode** in Settings › Advanced shows signal measurements in dBm, link details, port and website checks, threshold tuning, system logging and the test tools: the switching simulator, association readiness, the one-shot association experiment and the saved credential access experiment. See the [controlled test plan](controlled-association-testing.md).
+**Developer mode** in Settings › Advanced shows signal measurements in dBm, link details, port and website checks, threshold tuning, system logging and the test tools: association readiness and the one-shot association experiment. See the [controlled test plan](controlled-association-testing.md).
 
 ## How switching works
 
 Turn on **Show Switch buttons in the menu** in Settings › Switching to switch with one click. Switching to a network needs a SwitchNET copy of its password, because macOS does not share its saved Wi-Fi passwords with apps. Automatic switching also needs a copy for the current network, so it can go back if a switch fails. For a manual switch without that copy, macOS does the reconnecting, which can take up to a minute. Add passwords in **Settings › Passwords**, or choose **Add Password…** next to a network in the menu. You can copy a password from System Settings with Touch ID, or choose **Import from This Mac…** in the network's ••• menu. See [credential storage](credential-storage.md).
 
-Automatic switching is limited to 3 attempts in 30 minutes, waits 5 minutes after you change networks yourself and can be paused from the menu. A failed switch rejoins the previous network. SwitchNET recognizes personal hotspots and asks before joining one, in every mode. If your phone has stopped broadcasting, **Open Wi-Fi Settings** in the menu lets macOS wake it.
+Automatic switching is limited to 3 attempts in 30 minutes, waits 5 minutes after you change networks yourself and can be paused from the menu. A failed switch rejoins the previous network. SwitchNET doesn't check whether a network has internet. If you leave one within 10 minutes of an automatic switch, it isn't suggested again for a day unless you choose it yourself. After a lost connection, automatic switching leaves reconnecting to macOS; Switch buttons still work. SwitchNET recognizes personal hotspots and asks before joining one, in every mode. If your phone has stopped broadcasting, **Open Wi-Fi Settings** in the menu lets macOS wake it.
 
 ## History and diagnostics
 

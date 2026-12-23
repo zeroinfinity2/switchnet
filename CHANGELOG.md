@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- Stop returning to a network that didn't work out. If you leave a network within 10 minutes of an automatic switch, SwitchNET doesn't suggest it again for a day unless you choose it yourself.
+- Ask about a phone hotspot in a notification at most once every 30 minutes, even if you ignore the question and your signal keeps hovering around weak.
+- Never join a hotspot without asking when a pause ends while SwitchNET is looking for networks.
+- Wait for Wi-Fi to come back on before quitting, if SwitchNET is restarting it after a failed switch.
+- Make Switch buttons work when you're not connected.
+- Show in Settings › Passwords when macOS needs your OK before SwitchNET can use a saved password, usually after an update. Automatic switching waits for that instead of getting stuck.
+- Keep other programs from loading code into SwitchNET, and ship an optimized build.
+- Save connection history every 5 minutes instead of every 30 seconds, to write less to the disk.
+- Say plainly that networks that only allow WPA3 aren't supported yet.
+- Remove the switching simulator and the saved credential experiment from Developer mode.
+- Build with Xcode when it's installed. The Command Line Tools alone can't build the app with the macOS 27 SDK, and Swift 6.4 needed a fix to keep the app's current look.
+
 ## v1.2.0 · 2026-12-21
 
 - Show signal strength in the menu as a level meter: a bar that fills from red through orange to green, leaving a short fading trail when the signal drops.

@@ -54,4 +54,20 @@ import Testing
         #expect(ManualSwitching.check(enabled: true, previous: nil, candidate: candidate, stored: [],
                                       policy: SwitchingPolicy(), vpnStatus: .notDetected, busy: false, disconnected: true) == .candidateCopy)
     }
+
+    @Test func allowsSwitchingWhileDisconnectedAndReportsMissingPermission() {
+        let from = NetworkID(ssid: Data("From".utf8), security: 4), to = NetworkID(ssid: Data("To".utf8), security: 13)
+        func check(previous: NetworkID?, disconnected: Bool = false, needing: Set<NetworkID> = []) -> ManualSwitching.Ineligible? {
+            ManualSwitching.check(enabled: true, previous: previous, candidate: to, stored: [from, to], policy: SwitchingPolicy(),
+                                  vpnStatus: .notDetected, busy: false, disconnected: disconnected, needingPermission: needing)
+        }
+        #expect(check(previous: nil) == .notConnected)
+        #expect(check(previous: nil, disconnected: true) == nil)
+        #expect(check(previous: from, needing: [to]) == .permission)
+        // Going back needs the current network's password as well.
+        #expect(check(previous: from, needing: [from]) == .permission)
+        #expect(check(previous: from) == nil)
+        #expect(!AutomaticSwitching.Hold.ineligible(.permission).isIneligible)
+        #expect(AutomaticSwitching.Hold.ineligible(.vpn).isIneligible)
+    }
 }

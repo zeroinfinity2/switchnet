@@ -90,6 +90,15 @@ struct MacOSCredentialKeychain {
         }
     }
 
+    /// Whether macOS releases the copy without asking the user. It asks when the app's signature changed, which every
+    /// ad hoc signed update does, and when the keychain is locked.
+    func isReadableWithoutAsking(_ network: NetworkID) -> Bool {
+        // SecItem has no per-call equivalent for file-based keychains. This covers the whole process, so keep it brief.
+        SecKeychainSetUserInteractionAllowed(false)
+        defer { SecKeychainSetUserInteractionAllowed(true) }
+        return verify(network) == .readable
+    }
+
     /// Only the association worker calls this, inside its own autorelease pool.
     /// The password never leaves that worker.
     func withPassword<T>(_ network: NetworkID, _ body: (Result<String, OSStatusError>) -> T) -> T {
