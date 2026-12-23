@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v1.2.1 · 2026-12-23
 
 - Stop returning to a network that didn't work out. If you leave a network within 10 minutes of an automatic switch, SwitchNET doesn't suggest it again for a day unless you choose it yourself.
 - Ask about a phone hotspot in a notification at most once every 30 minutes, even if you ignore the question and your signal keeps hovering around weak.
